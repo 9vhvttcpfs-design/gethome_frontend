@@ -9,7 +9,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Codemagic sets BUILD_NUMBER to an incrementing integer on every build; local builds fall back to 3
         versionCode System.getenv('BUILD_NUMBER')?.isInteger() ? System.getenv('BUILD_NUMBER').toInteger() : 10
-        versionName "3.0"
+        versionName "3.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

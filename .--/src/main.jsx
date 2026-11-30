@@ -4,6 +4,7 @@ import './index.css'
 import './App.css'
 import App from './App.jsx'
 import { initAttribution } from './utils/growth'
+import { UpdatePrompt } from './components/AppStore'
 
 // ── Service Worker Cleanup + Registration ───────────────
 if ('serviceWorker' in navigator) {
@@ -41,5 +42,6 @@ initAttribution()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
+    <UpdatePrompt />
   </StrictMode>,
 )

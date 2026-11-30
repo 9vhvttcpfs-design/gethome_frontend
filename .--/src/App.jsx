@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState, useCallback, useRef, Fragment } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
+import { DownloadApp } from './components/AppStore';
 import { Home, Search, Building2, Star, MapPin, Mail, User, Users, CheckCircle, AlertCircle, FileText, MessageSquare, Bell, Edit, Lock, BarChart2, Award, Target, Zap, Crown, RefreshCw, Send, Link, Hotel, Layers, X, Phone as PhoneIcon } from 'lucide-react';
 import { SUPPORTED_COUNTRIES } from './constants/countries';
 import { CountryProvider, useCountry } from './context/CountryContext';
@@ -16936,7 +16937,6 @@ function AppContent() {
   const [staffError, setStaffError]             = useState('');
   const [staffUser, setStaffUser]               = useState(function(){ try { var s = localStorage.getItem('gh_staff_user'); return s ? JSON.parse(s) : null; } catch(e){ return null; } });
   const [showStaffPass, setShowStaffPass]       = useState(false);
-  const [showInstallBtn, setShowInstallBtn]           = useState(false);
   const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
   const [newPasswordValue, setNewPasswordValue]             = useState('');
   const [resetPasswordLoading, setResetPasswordLoading]     = useState(false);
@@ -16945,15 +16945,6 @@ function AppContent() {
   const [ratingGhaId, setRatingGhaId]                       = useState(null);
   const [ratingInspectionId, setRatingInspectionId]         = useState(null);
   const [inspectionSuccessPage, setInspectionSuccessPage] = useState(null);
-  useEffect(function() {
-    var handler = function(e) {
-      e.preventDefault();
-      window.deferredPrompt = e;
-      setShowInstallBtn(true);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return function() { window.removeEventListener('beforeinstallprompt', handler); };
-  }, []);
   useEffect(function() {
     setAuthChecked(false);
     try {
@@ -18105,10 +18096,7 @@ function AppContent() {
                 <span style={{ display: 'inline-block', transform: 'scale(0.9)', verticalAlign: 'middle' }}>{activeCountry.flag}</span>
                 <span style={{ verticalAlign: 'middle' }}>{activeCountry.name}</span>
               </button>
-              {showInstallBtn && (
-                <button onClick={function(){ var p = window.deferredPrompt; if (!p) return; p.prompt(); p.userChoice.then(function(result){ if (result.outcome === 'accepted') setShowInstallBtn(false); window.deferredPrompt = null; }); }}
-                  style={{ padding: '6px 14px', borderRadius: '8px', border: '1px solid rgba(34,197,94,0.5)', backgroundColor: 'rgba(34,197,94,0.15)', color: '#86efac', fontSize: '0.78rem', cursor: 'pointer', fontWeight: '700', transition: 'all 0.18s', fontFamily: "'Inter', sans-serif", whiteSpace: 'nowrap' }}>Install App</button>
-              )}
+              <DownloadApp />
               {user ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button onClick={function(){ setShowAccountModal(true); setCustomerAccountTab('profile'); fetchCustomerInspections(); }}
@@ -18126,6 +18114,7 @@ function AppContent() {
           {/* Mobile: country + hamburger */}
           {isMobile && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <DownloadApp />
               <button
                 onClick={function() { var idx = COUNTRIES.findIndex(function(c){ return c.code === activeCountry.code; }); setCountryByCode(COUNTRIES[(idx + 1) % COUNTRIES.length].code); }}
                 onMouseEnter={function(e){ e.currentTarget.style.color = '#fff'; }}
