@@ -1,10 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
 import NotificationBell from './NotificationBell';
 import PriceOptions, { optKey } from './PriceOptions';
+import LocationFields from './LocationFields';
+import { canonicalState, stateKey, stateOfCity, STATE_CENTERS } from './nigeria';
 
 // GetHome Services - customer side. Uses the customer's existing GetHome login.
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
@@ -14,8 +16,16 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
   const [openId, setOpenId] = useState(null);
   const [regCat, setRegCat] = useState(null);
   const catalog = useLoad(function () { return api('/catalog'); }, []);
+  // null while we find out, then true/false. Providers get their dashboard; everyone else gets "Become a provider".
+  const [isProvider, setIsProvider] = useState(null);
+  useEffect(function () {
+    if (!user) { setIsProvider(false); return; }
+    let live = true;
+    api('/providers/me').then(function (d) { if (live) setIsProvider(!!(d && d.providers && d.providers.length)); }).catch(function () { if (live) setIsProvider(false); });
+    return function () { live = false; };
+  }, [user && user.id, view]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Footer links "Register as a mover / cleaner" land here with the service already chosen.
+  // The footer link "Become a provider" lands here and opens the registration screen.
   useEffect(function () {
     let want = null;
     try { want = window.sessionStorage.getItem('gh_svc_register'); window.sessionStorage.removeItem('gh_svc_register'); } catch (e) { /* storage blocked */ }
@@ -45,9 +55,11 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
         <h2 style={{ margin: '6px 0 4px', fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#fff' }}>What service do you need today?</h2>
         <div style={{ opacity: 0.9, fontSize: '0.86rem' }}>More than property, a complete home solution. Your Home. Our Priority.</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-          <button style={{ ...S.btn, background: '#fff', color: DARK }} onClick={function () { setView('home'); }}>Services</button>
-          <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('bookings'); }}>My bookings</button>
-          <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('provider'); }}>Become a provider / Provider dashboard</button>
+          {[['home', 'Services', ['home', 'book']], ['bookings', 'My bookings', ['bookings', 'detail']]].concat(isProvider ? [['provider', 'Provider dashboard', ['provider']]] : []).map(function (t) {
+            const on = t[2].indexOf(view) !== -1;
+            return <button key={t[0]} aria-current={on ? 'page' : undefined} onClick={function () { setView(t[0]); }}
+              style={{ ...S.btn, background: on ? '#fff' : 'rgba(255,255,255,.12)', color: on ? DARK : '#fff', border: '1.5px solid ' + (on ? '#fff' : 'rgba(255,255,255,.55)'), boxShadow: on ? '0 2px 8px rgba(0,0,0,.18)' : 'none' }}>{t[1]}</button>;
+          })}
           {user && <NotificationBell onOpenBooking={function (id) { setOpenId(id); setView('detail'); }} />}
         </div>
       </div>
@@ -90,6 +102,13 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
       {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} startCategory={regCat} />)}
+
+      {isProvider === false && view !== 'provider' && (
+        <div style={{ textAlign: 'right', marginTop: 18 }}>
+          <button type="button" onClick={function () { setView('provider'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            style={{ background: 'none', border: 'none', padding: 0, color: DARK, fontSize: '0.76rem', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Become a provider</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -98,7 +117,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 function BookingForm({ user, category, catalog, onBack, onDone }) {
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
   const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
-  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
+  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
   const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
   const [loc, setLoc] = useState({ lat: null, lng: null, dest_lat: null, dest_lng: null });
   const [photos, setPhotos] = useState([]);
@@ -108,6 +127,13 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
   const [pickOpt, setPickOpt] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Which states have a verified provider for this service. Until it loads we do not block anyone.
+  const [coverage, setCoverage] = useState(null);
+  useEffect(function () { api('/coverage').then(function (r) { setCoverage(r.coverage || []); }).catch(function () { setCoverage(null); }); }, []);
+  const chosenState = canonicalState(f.state) || stateOfCity(f.city) || f.state;
+  const unavailable = !!(coverage && chosenState && !coverage.some(function (c) {
+    return c.category_id === category && stateKey(c.state || stateOfCity(c.city)) === stateKey(chosenState);
+  }));
   const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const setDet = function (k, v) { setD(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const payload = function () { return Object.assign({ category: category, details: d }, f, loc, { photo_paths: photos }); };
@@ -154,12 +180,12 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
         </Field>
       </div>
 
+      {unavailable && <div style={{ padding: '10px 12px', borderRadius: 10, margin: '4px 0 8px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '0.86rem', fontWeight: 600 }}>Service not yet available in {chosenState === 'FCT' ? 'the FCT (Abuja)' : chosenState + ' State'}. We have no verified {(CAT[category] || {}).name ? CAT[category].name.toLowerCase() : category} providers there yet, but we are expanding soon. Please pick another state.</div>}
       <div style={S.grid(240)}>
-        <Field label={category === 'moving' ? 'Pickup city' : 'City'}><input style={S.input} required value={f.city} onChange={function (e) { set('city', e.target.value); }} /></Field>
-        <Field label="State"><input style={S.input} value={f.state} onChange={function (e) { set('state', e.target.value); }} /></Field>
+        <LocationFields required state={f.state} city={f.city} cityLabel={category === 'moving' ? 'Pickup city' : 'City'} onChange={function (v) { setF(function (p) { return Object.assign({}, p, { state: v.state, city: v.city }); }); }} />
       </div>
-      <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }}
-        onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: r.state || p.state, pickup_area: r.area || p.pickup_area }); }); }} />
+      <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }} center={STATE_CENTERS[canonicalState(f.state)] || null}
+        onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: canonicalState(r.state) || r.state || p.state, pickup_area: r.area || p.pickup_area }); }); }} />
       <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Check the address and add the house number or flat. It is only shared with the provider after you pay.">
         <input style={S.input} required value={f.address} onChange={function (e) { set('address', e.target.value); }} placeholder="House number, street, area" />
       </Field>
@@ -199,11 +225,24 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
           </div>
           <Field label="Items to be moved"><textarea style={{ ...S.input, minHeight: 64 }} value={d.items || ''} onChange={function (e) { setDet('items', e.target.value); }} placeholder="Sofas, beds, wardrobes, boxes…" /></Field>
           <Field label="Furniture and appliances (sizes help us pick the right truck)"><textarea style={{ ...S.input, minHeight: 64 }} value={d.furniture || ''} onChange={function (e) { setDet('furniture', e.target.value); }} placeholder="2-door fridge, 32-inch TV, king size bed…" /></Field>
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8, fontSize: '0.84rem' }}>
-            {[['packing_help', 'I need packing assistance'], ['loading_help', 'I need loading and unloading help'], ['heavy_items', 'Heavy items (generator, safe, piano)'], ['electronics', 'Fridge, freezer, TV or other electronics'], ['stairs', 'Stairs or no lift at either end']].map(function (x) {
-              return <label key={x[0]}><input type="checkbox" checked={!!d[x[0]]} onChange={function (e) { setDet(x[0], e.target.checked); }} /> {x[1]}</label>;
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>What help do you need? Tick all that apply. The provider sees this before accepting.</div>
+          <div style={S.grid(240)}>
+            {[['packing_help', 'I need packing assistance', 'The team packs your items for you'], ['loading_help', 'I need loading and unloading help', null], ['heavy_items', 'Heavy items', 'Generator, safe, piano… choose which below'], ['electronics', 'Fridge, freezer, TV or other electronics', null], ['stairs', 'Stairs or no lift at either end', null]].map(function (x) {
+              return <CheckCard key={x[0]} checked={!!d[x[0]]} title={x[1]} hint={x[2]} onChange={function (v) { setDet(x[0], v); }} />;
             })}
           </div>
+          {d.heavy_items && (
+            <div style={{ marginTop: 10, padding: 10, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.82rem', color: NAVY, marginBottom: 6 }}>Which heavy items?</div>
+              <div style={S.grid(170)}>
+                {Object.keys(HEAVY_LABELS).map(function (k) {
+                  const list = d.heavy_list || [];
+                  return <CheckCard compact key={k} checked={list.indexOf(k) !== -1} title={HEAVY_LABELS[k]} onChange={function (v) { setDet('heavy_list', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+                })}
+              </div>
+              <div style={{ ...S.muted, marginTop: 6 }}>Anything else heavy? Add it under "Furniture and appliances" above.</div>
+            </div>
+          )}
         </div>
       )}
       {category !== 'moving' && (
@@ -216,13 +255,24 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
           {category === 'fumigation' && <Field label="How bad is it?">{sel('', [['low', 'Just starting'], ['medium', 'Noticeable'], ['high', 'Severe infestation']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('severity', v); }, d.severity)}</Field>}
         </div>
       )}
+      {category === 'cleaning' && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>What should be cleaned? Tick all that apply. The provider sees this before accepting.</div>
+          <div style={S.grid(230)}>
+            {Object.keys(CLEAN_LABELS).map(function (k) {
+              const list = d.cleaning_options || [];
+              return <CheckCard key={k} checked={list.indexOf(k) !== -1} title={CLEAN_LABELS[k]} onChange={function (v) { setDet('cleaning_options', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+            })}
+          </div>
+        </div>
+      )}
       <Field label="Anything else the provider should know?"><textarea style={{ ...S.input, minHeight: 64 }} value={d.notes || ''} onChange={function (e) { setDet('notes', e.target.value); }} /></Field>
       <FilePicker label="Photos (optional, up to 6)" purpose="booking" max={6} paths={photos} onChange={setPhotos} />
 
       {category === 'fumigation' && <div style={{ marginTop: 10, padding: 10, background: '#fffbeb', borderRadius: 10, fontSize: '0.78rem', color: '#92400e' }}>Safety first: you will get preparation, ventilation, re-entry and pet/child safety instructions once a provider is chosen. Only permitted fumigators are matched.</div>}
 
       <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" style={S.btnGhost} onClick={estimate} disabled={!f.subcategory_code}>See price estimate</button>
+        <button type="button" style={S.btnGhost} onClick={estimate} disabled={!f.subcategory_code || unavailable}>See price estimate</button>
         {est && <div style={{ fontWeight: 800, color: DARK }}>Estimate: {naira(est.low)} to {naira(est.high)}<span style={{ ...S.muted, fontWeight: 500 }}> (not a confirmed price)</span></div>}
         {est && est.service_fee > 0 && <div style={S.muted}>Plus a {naira(est.service_fee)} GetHome service fee, added at payment.</div>}
       </div>
@@ -237,7 +287,7 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
       {f.pricing_mode === 'instant' && opts && !opts.options.length ? (
         <button type="button" style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14 }} onClick={function () { set('pricing_mode', 'quote'); }}>Request quotations instead</button>
       ) : (
-        <button style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14, fontSize: '0.95rem' }} disabled={busy}>
+        <button style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14, fontSize: '0.95rem' }} disabled={busy || unavailable}>
           {busy ? 'Please wait…' : f.pricing_mode === 'quote' ? 'Request quotations' : !opts ? 'See providers and prices' : 'Book ' + (pickOpt ? pickOpt.name + ' · ' + naira(pickOpt.total) : '')}
         </button>
       )}

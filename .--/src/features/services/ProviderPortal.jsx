@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, HEAVY_LABELS, CLEAN_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
+import LocationFields from './LocationFields';
+import { canonicalState, STATE_CENTERS } from './nigeria';
 
 // Provider side of GetHome Services. Same GetHome login; one provider profile per category.
 const DOC_LABEL = { id: 'Government ID', drivers_licence: "Driver's licence", vehicle_papers: 'Vehicle papers / ownership', insurance: 'Insurance', permit: 'Fumigation permit / licence', business_reg: 'Business registration (CAC)', certificate: 'Qualification certificate', reference: 'Reference letter', other: 'Other' };
@@ -80,6 +82,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           <Field label="Team size"><input style={S.input} type="number" min="1" value={f.team_size} onChange={function (e) { set('team_size', e.target.value); }} /></Field>
           <Field label="Jobs you can do per day"><input style={S.input} type="number" min="1" value={f.max_jobs_per_day} onChange={function (e) { set('max_jobs_per_day', e.target.value); }} /></Field>
         </div>
+        <Field label="Business registration number (CAC), optional"><input style={S.input} value={f.business_reg_no || ''} onChange={function (e) { set('business_reg_no', e.target.value); }} placeholder="Leave blank if you work independently" /></Field>
         <Field label="Experience"><textarea style={{ ...S.input, minHeight: 60 }} value={f.experience || ''} onChange={function (e) { set('experience', e.target.value); }} placeholder="Years in business, kinds of jobs you do…" /></Field>
         <Field label="References (names and phone numbers)"><textarea style={{ ...S.input, minHeight: 50 }} value={f.references_text || ''} onChange={function (e) { set('references_text', e.target.value); }} /></Field>
         <Field label="Equipment you use"><textarea style={{ ...S.input, minHeight: 50 }} value={f.equipment || ''} onChange={function (e) { set('equipment', e.target.value); }} /></Field>
@@ -122,11 +125,10 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
         {areas.map(function (a, i) {
           return (
             <div key={i} style={{ ...S.grid(130), alignItems: 'end', borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
-              <Field label="City"><input style={S.input} value={a.city || ''} onChange={function (e) { upd(areas, setAreas, i, 'city', e.target.value); }} /></Field>
-              <Field label="State"><input style={S.input} value={a.state || ''} onChange={function (e) { upd(areas, setAreas, i, 'state', e.target.value); }} /></Field>
+              <LocationFields state={a.state || ''} city={a.city || ''} onChange={function (v) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { state: v.state, city: v.city }) : x; }); }); }} />
               <Field label="Radius (km)"><input style={S.input} type="number" min="1" max="200" value={a.radius_km} onChange={function (e) { upd(areas, setAreas, i, 'radius_km', e.target.value); }} /></Field>
-              <div style={{ gridColumn: '1 / -1' }}><MapPicker label={'Centre of area ' + (i + 1) + ' (search or tap the map)'} height={220} value={{ lat: a.lat === '' ? null : a.lat, lng: a.lng === '' ? null : a.lng }} placeholder="Search your base, estate or landmark"
-                onPick={function (r) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: r.lat, lng: r.lng, city: r.city || x.city, state: r.state || x.state }) : x; }); }); }} /></div>
+              <div style={{ gridColumn: '1 / -1' }}><MapPicker label={'Centre of area ' + (i + 1) + ' (search or tap the map)'} height={260} center={STATE_CENTERS[canonicalState(a.state)] || null} value={{ lat: a.lat === '' ? null : a.lat, lng: a.lng === '' ? null : a.lng }} placeholder="Search your base, estate or landmark"
+                onPick={function (r) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: r.lat, lng: r.lng, city: r.city || x.city, state: canonicalState(r.state) || r.state || x.state }) : x; }); }); }} /></div>
               {areas.length > 1 && <button type="button" style={S.btnGhost} onClick={function () { setAreas(areas.filter(function (_, j) { return j !== i; })); }}>Remove</button>}
             </div>
           );
@@ -187,7 +189,6 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
       {category === 'fumigation' && (
         <div style={S.card}>
           <h3 style={S.h3}>Safety information (required)</h3>
-          <Field label="Business registration number (CAC)"><input style={S.input} value={f.business_reg_no || ''} onChange={function (e) { set('business_reg_no', e.target.value); }} /></Field>
           <Field label="Approved products and treatment methods you use"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.approved_products || ''} onChange={function (e) { set('approved_products', e.target.value); }} /></Field>
           <Field label="Your safety procedures"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.safety_procedures || ''} onChange={function (e) { set('safety_procedures', e.target.value); }} /></Field>
           <Field label="What customers must do before you arrive (shown to them)"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.prep_instructions || ''} onChange={function (e) { set('prep_instructions', e.target.value); }} /></Field>
@@ -215,15 +216,38 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
   const [alsoFum, setAlsoFum] = useState(false);
   const [step, setStep] = useState('form');
   const [created, setCreated] = useState(null);
+  const [fumCreated, setFumCreated] = useState(null);
+  const [fumError, setFumError] = useState('');
   const [docs, setDocs] = useState({});
+  const [fum, setFum] = useState({ approved_products: '', safety_procedures: '', prep_instructions: '', services: [] });
+  const setFumField = function (k, v) { setFum(function (c) { return Object.assign({}, c, { [k]: v }); }); };
   const req = required[category] || [];
-  function submit(body) {
+  // Cleaners who also fumigate fill in their fumigation details on this same form. Their ID and
+  // documents are reused, so nothing has to be uploaded or typed twice.
+  const fumOn = category === 'cleaning' && alsoFum && open.indexOf('fumigation') !== -1;
+  const fumSubs = catalog.subcategories.filter(function (x) { return x.category_id === 'fumigation'; });
+  function docList(skip) {
     const documents = [];
-    Object.keys(docs).forEach(function (t) { (docs[t] || []).forEach(function (p) { documents.push({ doc_type: t, file_path: p }); }); });
-    return api('/providers/register', 'POST', Object.assign({}, body, { documents: documents })).then(function (r) { setCreated(r); setStep('done'); });
+    Object.keys(docs).forEach(function (t) { if (skip.indexOf(t) === -1) (docs[t] || []).forEach(function (p) { documents.push({ doc_type: t, file_path: p }); }); });
+    return documents;
+  }
+  function submit(body) {
+    if (fumOn) {
+      if (!fum.services.length) return Promise.reject(new Error('Choose at least one fumigation service you offer.'));
+      if (!fum.approved_products.trim() || !fum.safety_procedures.trim() || !fum.prep_instructions.trim()) return Promise.reject(new Error('Fill in your fumigation products, safety procedures and customer preparation instructions.'));
+    }
+    return api('/providers/register', 'POST', Object.assign({}, body, { documents: docList(['permit', 'certificate']) })).then(function (r) {
+      setCreated(r);
+      if (!fumOn) { setStep('done'); return null; }
+      const fb = Object.assign({}, body, { category: 'fumigation', services: fum.services.map(function (c) { return { subcategory_code: c, base_price: 0, unit_price: 0, quote_only: true, active: true }; }), vehicles: [], routes: [],
+        approved_products: fum.approved_products, safety_procedures: fum.safety_procedures, prep_instructions: fum.prep_instructions });
+      return api('/providers/register', 'POST', Object.assign({}, fb, { documents: docList([]) }))
+        .then(function (r2) { setFumCreated(r2); }).catch(function (e) { setFumError(e.message || 'Could not save your fumigation details.'); })
+        .then(function () { setStep('done'); });
+    });
   }
   if (step === 'done') {
-    return <div style={S.card}><h3 style={S.h3}>Registration received ✅</h3><p style={S.muted}>{created.status === 'under_review' ? 'GetHome is now reviewing your documents. You will be notified when you are verified.' : 'Open your dashboard and upload the remaining required documents so we can review you.'}</p>{alsoFum && category === 'cleaning' && open.indexOf('fumigation') !== -1 && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 10, marginBottom: 10, fontSize: '0.84rem', color: '#78350f' }}>You said you also offer fumigation. Fumigation needs your safety procedures, approved products and a valid permit, so we ask for those next. It is the same account.<div style={{ marginTop: 8 }}><button style={S.btn} onClick={function () { setCategory('fumigation'); setAlsoFum(false); setDocs({}); setCreated(null); setStep('form'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Continue: add fumigation details</button></div></div>}<button style={S.btn} onClick={onDone}>Go to my dashboard</button></div>;
+    return <div style={S.card}><h3 style={S.h3}>Registration received ✅</h3><p style={S.muted}>{created.status === 'under_review' ? 'GetHome is now reviewing your documents. You will be notified when you are verified.' : 'Open your dashboard and upload the remaining required documents so we can review you.'}</p>{fumCreated && <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 10, marginBottom: 10, fontSize: '0.84rem', color: '#166534' }}>Your fumigation details were submitted too, using the same ID and documents. {fumCreated.status === 'under_review' ? 'GetHome is reviewing them.' : 'Upload your fumigation permit from your dashboard so GetHome can review it.'}</div>}{alsoFum && fumError && category === 'cleaning' && open.indexOf('fumigation') !== -1 && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 10, marginBottom: 10, fontSize: '0.84rem', color: '#78350f' }}>Your cleaning registration is saved, but we could not save your fumigation details ({fumError}). It is the same account, so you can add them now.<div style={{ marginTop: 8 }}><button style={S.btn} onClick={function () { setCategory('fumigation'); setAlsoFum(false); setFumError(''); setDocs({}); setCreated(null); setStep('form'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Continue: add fumigation details</button></div></div>}<button style={S.btn} onClick={onDone}>Go to my dashboard</button></div>;
   }
   return (
     <div>
@@ -242,11 +266,26 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
       </div>
       <div style={S.card}>
         <h3 style={S.h3}>Documents</h3>
-        <div style={S.muted}>Upload clear photos or PDFs. Required: {req.map(function (t) { return DOC_LABEL[t]; }).join(', ')}.</div>
-        {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance'] : ['reference']).map(function (t) {
+        <div style={S.muted}>Upload clear photos or PDFs. Required: {req.map(function (t) { return DOC_LABEL[t]; }).join(', ')}. A CAC certificate is optional, so independent cleaners and movers can skip it.{fumOn ? ' Your ID is used for your fumigation registration too.' : ''}</div>
+        {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance', 'business_reg'] : fumOn ? ['reference', 'business_reg', 'permit'] : ['reference', 'business_reg']).map(function (t) {
           return <FilePicker key={category + t} label={DOC_LABEL[t] + (req.indexOf(t) !== -1 ? ' (required)' : ' (optional)')} purpose="doc" max={3} accept="image/*,application/pdf" paths={docs[t] || []} onChange={function (p) { setDocs(function (d) { return Object.assign({}, d, { [t]: p }); }); }} />;
         })}
       </div>
+      {fumOn && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Fumigation details (required)</h3>
+          <div style={S.muted}>Fill this in once, and GetHome registers you for fumigation as well. Your name, ID, area and documents above are reused. Add your fumigation permit above when you have it: GetHome needs it before fumigation bookings go live.</div>
+          <Field label="Fumigation services you offer">
+            {fumSubs.map(function (x) {
+              return <label key={x.code} style={{ display: 'block', fontSize: '0.86rem', padding: '3px 0' }}><input type="checkbox" checked={fum.services.indexOf(x.code) !== -1} onChange={function () { setFumField('services', fum.services.indexOf(x.code) !== -1 ? fum.services.filter(function (c) { return c !== x.code; }) : fum.services.concat([x.code])); }} /> {x.name}</label>;
+            })}
+            <div style={S.muted}>You quote each fumigation job yourself, so there is no price to set now.</div>
+          </Field>
+          <Field label="Approved products and treatment methods you use"><textarea style={{ ...S.input, minHeight: 70 }} value={fum.approved_products} onChange={function (e) { setFumField('approved_products', e.target.value); }} /></Field>
+          <Field label="Your safety procedures"><textarea style={{ ...S.input, minHeight: 70 }} value={fum.safety_procedures} onChange={function (e) { setFumField('safety_procedures', e.target.value); }} /></Field>
+          <Field label="What customers must do before you arrive (shown to them)"><textarea style={{ ...S.input, minHeight: 70 }} value={fum.prep_instructions} onChange={function (e) { setFumField('prep_instructions', e.target.value); }} /></Field>
+        </div>
+      )}
       <ProviderForm key={category} catalog={catalog} banks={banks} category={category} onSubmit={submit} submitLabel="Submit registration" commission={commission} />
     </div>
   );
@@ -369,6 +408,32 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
         {d.frequency && d.frequency !== 'once' ? d.frequency + ' · ' : ''}{d.pest_type ? d.pest_type + ' (' + d.severity + ') · ' : ''}{d.volume ? 'load: ' + d.volume + ' · ' : ''}{d.heavy_items ? 'heavy items · ' : ''}
         {d.workers_needed ? d.workers_needed + ' workers · ' : ''}{d.packing_help ? 'packing · ' : ''}{d.loading_help ? 'loading/unloading' : ''}
       </div>
+      {(function () {
+        const tags = [];
+        if (d.packing_help) tags.push(['📦', 'Needs packing assistance']);
+        if (d.loading_help) tags.push(['🚚', 'Needs loading and unloading']);
+        if (d.heavy_items) tags.push(['🏋️', 'Heavy items' + ((d.heavy_list || []).length ? ': ' + d.heavy_list.map(function (k) { return HEAVY_LABELS[k] || k; }).join(', ') : '')]);
+        if (d.electronics) tags.push(['🧊', 'Fridge / freezer / electronics']);
+        if (d.stairs) tags.push(['🪜', 'Stairs or no lift']);
+        (d.cleaning_options || []).forEach(function (k) { tags.push(['🧽', CLEAN_LABELS[k] || k]); });
+        if (!tags.length) return null;
+        return (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: NAVY, letterSpacing: 0.4, marginBottom: 4 }}>THE CUSTOMER NEEDS</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {tags.map(function (t, i) { return <span key={i} style={{ padding: '4px 10px', borderRadius: 16, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: '0.78rem', fontWeight: 600 }}>{t[0]} {t[1]}</span>; })}
+            </div>
+          </div>
+        );
+      })()}
+      {(j.photo_urls || []).length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 800, color: NAVY, letterSpacing: 0.4, marginBottom: 4 }}>PHOTOS FROM THE CUSTOMER ({j.photo_urls.length})</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {j.photo_urls.map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer" title="Tap to enlarge"><img src={u} alt="Customer photo" loading="lazy" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 10, border: '1.5px solid #e2e8f0', display: 'block' }} /></a>; })}
+          </div>
+        </div>
+      )}
       {d.items && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Items:</strong> {d.items}</div>}
       {d.furniture && <div style={{ fontSize: '0.82rem' }}><strong>Furniture/appliances:</strong> {d.furniture}</div>}
       {d.notes && <div style={{ fontSize: '0.82rem' }}><strong>Notes:</strong> {d.notes}</div>}
@@ -386,7 +451,6 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
               )}
             </div>
           )}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{(j.photo_urls || []).map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>
         </div>
       ) : kind !== 'history' && <div style={{ ...S.muted, marginTop: 6 }}>🔒 The exact address and customer contact appear after the customer pays.</div>}
       <Msg m={msg} />

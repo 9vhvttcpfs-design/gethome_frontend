@@ -111,15 +111,38 @@ export function FilePicker({ label, purpose, max, paths, onChange, accept }) {
     </div>
   );
 }
+// "Use my current location". Tries a quick network fix first, then GPS, and says why when it fails.
 export function useGeo() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const get = function (cb) {
-    if (!navigator.geolocation) { setErr('Location is not available on this device'); return; }
+    if (!navigator.geolocation) { setErr('Location is not available on this device. Search for the address instead.'); return; }
     setBusy(true); setErr('');
-    navigator.geolocation.getCurrentPosition(function (p) { setBusy(false); cb(Math.round(p.coords.latitude * 1e6) / 1e6, Math.round(p.coords.longitude * 1e6) / 1e6); },
-      function () { setBusy(false); setErr('Could not get your location. You can still enter the address and distance.'); }, { enableHighAccuracy: true, timeout: 12000 });
+    const done = function (p) { setBusy(false); cb(Math.round(p.coords.latitude * 1e6) / 1e6, Math.round(p.coords.longitude * 1e6) / 1e6, p.coords.accuracy); };
+    const fail = function (e) {
+      setBusy(false);
+      if (e && e.code === 1) setErr('Location is switched off for GetHome. Allow location for this app or site in your phone or browser settings, then try again. Or search for the address.');
+      else if (e && e.code === 3) setErr('Finding your location took too long. Check that GPS or Wi-Fi is on and try again, or search for the address.');
+      else setErr('Could not find your location. Turn on your phone location, or search for the address.');
+    };
+    navigator.geolocation.getCurrentPosition(done, function (e1) {
+      if (e1 && e1.code === 1) { fail(e1); return; }
+      navigator.geolocation.getCurrentPosition(done, fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
   };
   return { busy: busy, err: err, get: get };
 }
-export const STYLE_TAG = '.gs *{box-sizing:border-box} .gs button:disabled{opacity:.55;cursor:not-allowed} .gs input:focus,.gs select:focus,.gs textarea:focus{outline:none;border-color:#27ae60!important}';
+
+// A tick-box that looks like one: a card with a real check mark, green when selected.
+export function CheckCard({ checked, onChange, title, hint, compact }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: compact ? '8px 10px' : '11px 12px', border: '1.5px solid ' + (checked ? GREEN : '#cbd5e1'), background: checked ? '#f0fdf4' : '#fff', borderRadius: 12, cursor: 'pointer', transition: 'border-color .15s, background .15s' }}>
+      <input type="checkbox" checked={!!checked} onChange={function (e) { onChange(e.target.checked); }} style={{ position: 'absolute', opacity: 0, width: 0, height: 0 }} />
+      <span aria-hidden="true" style={{ flexShrink: 0, width: 22, height: 22, marginTop: 1, borderRadius: 6, border: '2px solid ' + (checked ? GREEN : '#94a3b8'), background: checked ? GREEN : '#fff', color: '#fff', fontSize: 15, fontWeight: 800, lineHeight: '18px', textAlign: 'center' }}>{checked ? '✓' : ''}</span>
+      <span style={{ fontSize: compact ? '0.82rem' : '0.86rem', fontWeight: 600, color: '#0f172a', lineHeight: 1.35 }}>{title}{hint && <span style={{ display: 'block', fontWeight: 400, color: '#64748b', fontSize: '0.76rem', marginTop: 2 }}>{hint}</span>}</span>
+    </label>
+  );
+}
+export const HEAVY_LABELS = { generator: 'Generator', safe: 'Safe', piano: 'Piano', deep_freezer: 'Deep freezer', washing_machine: 'Washing machine', ac_unit: 'Air conditioner', gym_equipment: 'Gym equipment', large_wardrobe: 'Large wardrobe' };
+export const CLEAN_LABELS = { deep_clean: 'Deep cleaning', inside_fridge: 'Inside the fridge', inside_oven: 'Inside the oven / cooker', windows: 'Windows and glass', laundry_ironing: 'Laundry and ironing', carpet_upholstery: 'Carpets and upholstery', balcony_outdoor: 'Balcony / outdoor area', post_construction: 'After building work', move_in_out: 'Move-in / move-out clean', bring_supplies: 'Provider brings supplies and equipment' };
+export const STYLE_TAG = '.gs *{box-sizing:border-box} .gs button:disabled{opacity:.55;cursor:not-allowed} .gs button{cursor:pointer;transition:filter .15s,transform .1s,box-shadow .15s} .gs button:not(:disabled):hover{filter:brightness(.92)} .gs button:not(:disabled):active{transform:scale(.97)} .gs a{cursor:pointer} .gs input:focus,.gs select:focus,.gs textarea:focus{outline:none;border-color:#27ae60!important}';
