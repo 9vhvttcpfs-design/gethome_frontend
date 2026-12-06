@@ -1,0 +1,500 @@
+import { useEffect, useState, useRef } from 'react';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG } from './shared';
+import ProviderPortal from './ProviderPortal';
+
+// GetHome Services - customer side. Uses the customer's existing GetHome login.
+// Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
+export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
+  const [view, setView] = useState('home');          // home | book | bookings | detail | provider
+  const [category, setCategory] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  const catalog = useLoad(function () { return api('/catalog'); }, []);
+
+  // Returning from the payment page: ?services_payment=<bookingId>
+  useEffect(function () {
+    const id = new URLSearchParams(window.location.search).get('services_payment');
+    if (id && user) { setOpenId(id); setView('detail'); }
+  }, [user]);
+
+  const needLogin = function (what) {
+    return (
+      <div style={S.card}>
+        <h3 style={S.h3}>Log in to {what}</h3>
+        <p style={S.muted}>Use your GetHome account. If you do not have one, create it here in a minute.</p>
+        {AuthForm ? <AuthForm actionLabel={what} onSuccess={onLogin} /> : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="gs" style={{ fontFamily: "'Inter','Segoe UI',system-ui,sans-serif", maxWidth: 1000, margin: '0 auto' }}>
+      <style>{STYLE_TAG}</style>
+      <div style={{ background: 'linear-gradient(135deg,' + DARK + ',#1f7a45)', borderRadius: 18, padding: '22px 20px', color: '#fff', marginBottom: 16, position: 'relative', overflow: 'hidden' }}>
+        <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: 1.5, color: GOLD }}>GETHOME SERVICES</div>
+        <h2 style={{ margin: '6px 0 4px', fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.4px', color: '#fff' }}>What service do you need today?</h2>
+        <div style={{ opacity: 0.9, fontSize: '0.86rem' }}>More than property, a complete home solution. Your Home. Our Priority.</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+          <button style={{ ...S.btn, background: '#fff', color: DARK }} onClick={function () { setView('home'); }}>Services</button>
+          <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('bookings'); }}>My bookings</button>
+          <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('provider'); }}>Become a provider / Provider dashboard</button>
+        </div>
+      </div>
+
+      {catalog.error && <Msg m={{ err: true, text: catalog.error }} />}
+      {catalog.data && !catalog.data.enabled && <Msg m={{ err: true, text: 'GetHome Services is not taking bookings right now. Please check back soon.' }} />}
+
+      {view === 'home' && (
+        <div>
+          <div style={S.grid(260)}>
+            {Object.keys(CAT).map(function (k) {
+              return (
+                <div key={k} style={{ ...S.card, marginBottom: 0, display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ fontSize: '2rem' }}>{CAT[k].icon}</div>
+                  <h3 style={{ ...S.h3, fontSize: '1.05rem', marginTop: 6 }}>{CAT[k].name}</h3>
+                  <p style={{ ...S.muted, flex: 1 }}>{CAT[k].blurb}</p>
+                  <button style={S.btn} disabled={catalog.data && !catalog.data.enabled} onClick={function () { setCategory(k); setView('book'); }}>Book now</button>
+                </div>
+              );
+            })}
+          </div>
+          {catalog.data && catalog.data.pilot_cities && catalog.data.pilot_cities.length > 0 && (
+            <p style={{ ...S.muted, marginTop: 12 }}>Now available in: <strong>{catalog.data.pilot_cities.map(function (c) { return c.charAt(0).toUpperCase() + c.slice(1); }).join(', ')}</strong>. More cities soon.</p>
+          )}
+          <div style={{ ...S.card, marginTop: 14, borderColor: GOLD + '88' }}>
+            <h3 style={S.h3}>How it works</h3>
+            <div style={S.grid(180)}>
+              {[['1', 'Tell us what you need', 'Pick a service and fill a short form.'], ['2', 'We find providers near you', 'Only verified, available providers that suit your job are asked.'], ['3', 'Confirm and pay securely', 'You see the confirmed price before you pay. Money is held by GetHome.'], ['4', 'Job done, then we pay the provider', 'You confirm completion; only then is the provider paid.']].map(function (x) {
+                return <div key={x[0]}><div style={{ width: 26, height: 26, borderRadius: 13, background: GOLD, color: '#fff', fontWeight: 800, textAlign: 'center', lineHeight: '26px', marginBottom: 6 }}>{x[0]}</div><div style={{ fontWeight: 700, color: NAVY, fontSize: '0.86rem' }}>{x[1]}</div><div style={S.muted}>{x[2]}</div></div>;
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {view === 'book' && (!user ? needLogin('book a service') : catalog.data && (
+        <BookingForm category={category} catalog={catalog.data} onBack={function () { setView('home'); }} onDone={function (id) { setOpenId(id); setView('detail'); }} />
+      ))}
+      {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
+      {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
+      {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} />)}
+    </div>
+  );
+}
+
+// ───────────────────────── booking form ─────────────────────────
+function BookingForm({ category, catalog, onBack, onDone }) {
+  const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
+  const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
+  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '' });
+  const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
+  const [loc, setLoc] = useState({ lat: null, lng: null, dest_lat: null, dest_lng: null });
+  const [photos, setPhotos] = useState([]);
+  const [est, setEst] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const geo = useGeo();
+  const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
+  const setDet = function (k, v) { setD(function (p) { return Object.assign({}, p, { [k]: v }); }); };
+  const payload = function () { return Object.assign({ category: category, details: d }, f, loc, { photo_paths: photos }); };
+  const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+
+  function estimate() {
+    setMsg(null); setEst(null);
+    api('/estimate', 'POST', payload()).then(setEst).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  function submit(e) {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    api('/bookings', 'POST', payload()).then(function (r) { onDone(r.booking.id); })
+      .catch(function (x) { setMsg({ err: true, text: x.message }); }).finally(function () { setBusy(false); });
+  }
+  const sel = function (k, opts, onCh, val) {
+    return <select style={S.input} value={val !== undefined ? val : (f[k] || '')} onChange={function (e) { onCh ? onCh(e.target.value) : set(k, e.target.value); }}>{opts}</select>;
+  };
+
+  return (
+    <form onSubmit={submit} style={S.card}>
+      <button type="button" style={{ ...S.btnGhost, marginBottom: 10 }} onClick={onBack}>← Back</button>
+      <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>{CAT[category].icon} Book {CAT[category].name}</h3>
+
+      <div style={S.grid(240)}>
+        <Field label="Type of service">
+          {sel('subcategory_code', [<option key="" value="">Choose…</option>].concat(subs.map(function (s) { return <option key={s.code} value={s.code}>{s.name}</option>; })))}
+        </Field>
+        <Field label="How do you want to book?" hint={f.pricing_mode === 'instant' ? 'The first matching provider to accept gets the job. You see the confirmed price before paying.' : 'Providers send you their prices. You compare and pick one.'}>
+          {sel('pricing_mode', [<option key="i" value="instant">Instant booking</option>, <option key="q" value="quote">Request quotations (complicated jobs)</option>])}
+        </Field>
+      </div>
+
+      <div style={S.grid(240)}>
+        <Field label={category === 'moving' ? 'Pickup city' : 'City'}><input style={S.input} required value={f.city} onChange={function (e) { set('city', e.target.value); }} /></Field>
+        <Field label="State"><input style={S.input} value={f.state} onChange={function (e) { set('state', e.target.value); }} /></Field>
+      </div>
+      <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Your exact address is only shared with the provider after you pay.">
+        <input style={S.input} required value={f.address} onChange={function (e) { set('address', e.target.value); }} placeholder="House number, street, area" />
+      </Field>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+        <button type="button" style={S.btnGhost} disabled={geo.busy} onClick={function () { geo.get(function (lat, lng) { setLoc(function (p) { return Object.assign({}, p, { lat: lat, lng: lng }); }); }); }}>📍 Use my current location</button>
+        {loc.lat !== null && <span style={{ ...S.muted, color: DARK, fontWeight: 700 }}>Location captured</span>}
+        {geo.err && <span style={{ fontSize: '0.76rem', color: '#b91c1c' }}>{geo.err}</span>}
+      </div>
+
+      {category === 'moving' && (
+        <div>
+          <Field label="Destination address"><input style={S.input} required value={f.dest_address} onChange={function (e) { set('dest_address', e.target.value); }} placeholder="Where are we moving to?" /></Field>
+          <div style={S.grid(240)}>
+            <Field label="Distance in km" hint="Enter it if you know it. If you captured both pickup and destination locations, we calculate it.">
+              <input style={S.input} type="number" min="0" step="0.1" value={f.distance_km} onChange={function (e) { set('distance_km', e.target.value); }} placeholder="e.g. 12" />
+            </Field>
+            <div style={{ paddingTop: 26 }}>
+              <button type="button" style={S.btnGhost} onClick={function () { geo.get(function (lat, lng) { setLoc(function (p) { return Object.assign({}, p, { dest_lat: lat, dest_lng: lng }); }); }); }}>📍 I am at the destination now</button>
+              {loc.dest_lat !== null && <span style={{ ...S.muted, color: DARK, fontWeight: 700, marginLeft: 8 }}>Captured</span>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={S.grid(200)}>
+        <Field label="Date"><input style={S.input} type="date" required min={today} value={f.scheduled_date} onChange={function (e) { set('scheduled_date', e.target.value); }} /></Field>
+        <Field label="Preferred time"><input style={S.input} type="time" value={f.scheduled_time} onChange={function (e) { set('scheduled_time', e.target.value); }} /></Field>
+        <Field label="Property type">
+          {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
+        </Field>
+      </div>
+
+      {category === 'moving' && (
+        <div>
+          <div style={S.grid(200)}>
+            <Field label="Bedrooms (size of move)"><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
+            <Field label="How full is the load?">
+              {sel('', [['few', 'A few items'], ['some', 'Some furniture'], ['many', 'Lots of furniture'], ['full', 'Everything, packed full']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('volume', v); }, d.volume)}
+            </Field>
+            <Field label="Movers needed"><input style={S.input} type="number" min="0" max="12" value={d.workers_needed} onChange={function (e) { setDet('workers_needed', e.target.value); }} /></Field>
+          </div>
+          <Field label="Items to be moved"><textarea style={{ ...S.input, minHeight: 64 }} value={d.items || ''} onChange={function (e) { setDet('items', e.target.value); }} placeholder="Sofas, beds, wardrobes, boxes…" /></Field>
+          <Field label="Furniture and appliances (sizes help us pick the right truck)"><textarea style={{ ...S.input, minHeight: 64 }} value={d.furniture || ''} onChange={function (e) { setDet('furniture', e.target.value); }} placeholder="2-door fridge, 32-inch TV, king size bed…" /></Field>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8, fontSize: '0.84rem' }}>
+            {[['packing_help', 'I need packing assistance'], ['loading_help', 'I need loading and unloading help'], ['heavy_items', 'Heavy items (generator, safe, piano)']].map(function (x) {
+              return <label key={x[0]}><input type="checkbox" checked={!!d[x[0]]} onChange={function (e) { setDet(x[0], e.target.checked); }} /> {x[1]}</label>;
+            })}
+          </div>
+        </div>
+      )}
+      {category !== 'moving' && (
+        <div style={S.grid(180)}>
+          <Field label="Bedrooms / rooms"><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
+          <Field label="Bathrooms"><input style={S.input} type="number" min="0" max="30" value={d.bathrooms} onChange={function (e) { setDet('bathrooms', e.target.value); }} /></Field>
+          <Field label="Approx. size (sqm)"><input style={S.input} type="number" min="0" value={d.size_sqm || ''} onChange={function (e) { setDet('size_sqm', e.target.value); }} /></Field>
+          {category === 'cleaning' && <Field label="How often?">{sel('', [['once', 'Just once'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('frequency', v); }, d.frequency)}</Field>}
+          {category === 'fumigation' && <Field label="Pest problem"><input style={S.input} value={d.pest_type || ''} onChange={function (e) { setDet('pest_type', e.target.value); }} placeholder="e.g. cockroaches in kitchen" /></Field>}
+          {category === 'fumigation' && <Field label="How bad is it?">{sel('', [['low', 'Just starting'], ['medium', 'Noticeable'], ['high', 'Severe infestation']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('severity', v); }, d.severity)}</Field>}
+        </div>
+      )}
+      <Field label="Anything else the provider should know?"><textarea style={{ ...S.input, minHeight: 64 }} value={d.notes || ''} onChange={function (e) { setDet('notes', e.target.value); }} /></Field>
+      <FilePicker label="Photos (optional, up to 6)" purpose="booking" max={6} paths={photos} onChange={setPhotos} />
+
+      {category === 'fumigation' && <div style={{ marginTop: 10, padding: 10, background: '#fffbeb', borderRadius: 10, fontSize: '0.78rem', color: '#92400e' }}>Safety first: you will get preparation, ventilation, re-entry and pet/child safety instructions once a provider is chosen. Only permitted fumigators are matched.</div>}
+
+      <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" style={S.btnGhost} onClick={estimate} disabled={!f.subcategory_code}>See price estimate</button>
+        {est && <div style={{ fontWeight: 800, color: DARK }}>Estimate: {naira(est.low)} to {naira(est.high)}<span style={{ ...S.muted, fontWeight: 500 }}> (not a confirmed price)</span></div>}
+      </div>
+      {est && est.recommended_vehicle && <div style={S.muted}>Suggested vehicle: {est.recommended_vehicle.replace('_', ' ')}. {est.distance_source === 'entered' ? 'Distance entered by you.' : est.distance_source === 'coordinates' ? 'Distance estimated from locations.' : ''}</div>}
+      <Msg m={msg} />
+      <button style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14, fontSize: '0.95rem' }} disabled={busy}>{busy ? 'Finding providers…' : 'Find a provider'}</button>
+    </form>
+  );
+}
+
+// ───────────────────────── my bookings ─────────────────────────
+function MyBookings({ onOpen }) {
+  const { data, error, loading } = useLoad(function () { return api('/bookings'); }, []);
+  return (
+    <div>
+      <h3 style={S.h3}>My bookings</h3>
+      {loading && <p style={S.muted}>Loading…</p>}
+      {error && <Msg m={{ err: true, text: error }} />}
+      {data && !data.length && <div style={S.card}><p style={S.muted}>No bookings yet. Pick a service to get started.</p></div>}
+      {(data || []).map(function (b) {
+        return (
+          <div key={b.id} style={{ ...S.card, cursor: 'pointer' }} onClick={function () { onOpen(b.id); }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 800, color: NAVY }}>{CAT[b.category_id].icon} {CAT[b.category_id].name} <span style={{ ...S.muted, fontWeight: 500 }}>· {b.ref}</span></div>
+              <Badge status={b.status} />
+            </div>
+            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.city} · {b.agreed_amount ? 'Price ' + naira(b.agreed_amount) : 'Estimate ' + naira(b.estimate_low) + ' - ' + naira(b.estimate_high)}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ───────────────────────── booking detail ─────────────────────────
+function BookingDetail({ id, onBack }) {
+  const { data: b, error, reload } = useLoad(function () { return api('/bookings/' + id); }, [id]);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const verified = useRef(false);
+
+  // Poll while something is happening.
+  useEffect(function () {
+    const live = b && ['MATCHING', 'PROVIDER_ACCEPTED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS', 'COMPLETED'].indexOf(b.status) !== -1;
+    if (!live) return undefined;
+    const t = setInterval(reload, 8000);
+    return function () { clearInterval(t); };
+  }, [b && b.status, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back from the payment page: confirm with the server (covers a slow webhook).
+  useEffect(function () {
+    if (verified.current || !b || b.status !== 'PAYMENT_PENDING' || !new URLSearchParams(window.location.search).get('services_payment')) return;
+    verified.current = true;
+    api('/bookings/' + id + '/verify-payment', 'POST', {}).then(function () { reload(); window.history.replaceState({}, '', window.location.pathname); }).catch(function () { /* webhook will confirm */ });
+  }, [b, id, reload]);
+
+  function act(path, body, okText, after) {
+    setBusy(true); setMsg(null);
+    return api('/bookings/' + id + path, 'POST', body || {}).then(function (r) { if (okText) setMsg({ text: okText }); if (after) after(r); return reload(); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  if (error && !b) return <div><button style={S.btnGhost} onClick={onBack}>← Back</button><Msg m={{ err: true, text: error }} /></div>;
+  if (!b) return <p style={S.muted}>Loading…</p>;
+  const paid = ['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS', 'COMPLETED', 'SETTLEMENT_PENDING', 'SETTLED', 'DISPUTED'].indexOf(b.status) !== -1;
+  const canCancel = ['REQUESTED', 'MATCHING', 'PROVIDER_ACCEPTED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE'].indexOf(b.status) !== -1;
+  return (
+    <div>
+      <button style={{ ...S.btnGhost, marginBottom: 10 }} onClick={onBack}>← My bookings</button>
+      <div style={S.card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <h3 style={{ ...S.h3, margin: 0 }}>{CAT[b.category_id].icon} {CAT[b.category_id].name} <span style={{ ...S.muted, fontWeight: 500 }}>· {b.ref}</span></h3>
+          <Badge status={b.status} />
+        </div>
+        <div style={{ ...S.grid(160), marginTop: 12 }}>
+          <Stat label="Date" value={fmtDay(b.scheduled_date) + (b.scheduled_time ? ' ' + b.scheduled_time : '')} />
+          <Stat label="Location" value={b.city} />
+          <Stat label={b.agreed_amount ? 'Confirmed price' : 'Estimated price'} value={b.agreed_amount ? naira(b.agreed_amount) : naira(b.estimate_low) + ' - ' + naira(b.estimate_high)} tone={b.agreed_amount ? DARK : '#b45309'} />
+          {b.distance_km ? <Stat label="Distance (estimate)" value={b.distance_km + ' km'} /> : null}
+        </div>
+        {!b.agreed_amount && <div style={{ ...S.muted, marginTop: 6 }}>This is an estimate only. The confirmed price appears when a provider accepts or quotes.</div>}
+        <Msg m={msg} />
+      </div>
+
+      {b.status === 'MATCHING' && (
+        <div style={S.card}>
+          {b.pricing_mode === 'quote' ? (
+            <div>
+              <h3 style={S.h3}>Quotations</h3>
+              {(b.quotes || []).length === 0 && <p style={S.muted}>Waiting for providers to send prices. We will notify you as they arrive.</p>}
+              <div style={S.grid(230)}>
+                {(b.quotes || []).map(function (q) {
+                  return (
+                    <div key={q.id} style={{ border: '1.5px solid #e2e8f0', borderRadius: 12, padding: 12 }}>
+                      <div style={{ fontWeight: 800, color: NAVY }}>{q.provider.business_name || q.provider.name}</div>
+                      <div style={S.muted}>★ {q.provider.rating_count ? Number(q.provider.rating_avg).toFixed(1) + ' (' + q.provider.rating_count + ')' : 'New'} · {q.provider.jobs_completed} jobs</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: DARK, margin: '6px 0' }}>{naira(q.amount)}</div>
+                      {q.eta && <div style={S.muted}>Arrival: {q.eta}</div>}
+                      {q.message && <div style={{ ...S.muted, margin: '4px 0' }}>"{q.message}"</div>}
+                      <button style={{ ...S.btn, width: '100%', marginTop: 6 }} disabled={busy} onClick={function () { act('/quotes/' + q.id + '/accept', {}, 'Quotation accepted. Confirm and pay below.'); }}>Accept this quotation</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : b.open_offers > 0 ? (
+            <div><h3 style={S.h3}>Finding your provider…</h3><p style={S.muted}>{b.open_offers} verified provider{b.open_offers > 1 ? 's have' : ' has'} been asked within {b.search_radius_km} km. The first to accept gets the job. We widen the search automatically if nobody replies.</p></div>
+          ) : (
+            <div>
+              <h3 style={S.h3}>No provider has accepted yet</h3>
+              <p style={S.muted}>We have searched up to {b.search_radius_km || 20} km. You can try again, ask providers to send quotations, or pick another date.</p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button style={S.btn} disabled={busy} onClick={function () { act('/retry', {}, 'Searching again…'); }}>Search again</button>
+                <button style={S.btnDark} disabled={busy} onClick={function () { act('/retry', { pricing_mode: 'quote' }, 'Quotation request sent to providers.'); }}>Request quotations instead</button>
+                <input type="date" style={{ ...S.input, width: 170 }} min={new Date().toISOString().slice(0, 10)} onChange={function (e) { if (e.target.value) act('/retry', { scheduled_date: e.target.value }, 'Searching for the new date…'); }} title="Try another date" />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {b.provider && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Your provider</h3>
+          <div style={{ fontWeight: 800, color: NAVY }}>{b.provider.business_name || b.provider.name}</div>
+          <div style={S.muted}>★ {b.provider.rating_count ? Number(b.provider.rating_avg).toFixed(1) + ' (' + b.provider.rating_count + ' reviews)' : 'New provider'} · {b.provider.jobs_completed} jobs · team of {b.provider.team_size}</div>
+          {b.vehicle && <div style={S.muted}>Vehicle: {b.vehicle.vehicle_type.replace('_', ' ')}{b.vehicle.plate_number ? ' · ' + b.vehicle.plate_number : ''}</div>}
+          {b.provider.phone && <div style={{ marginTop: 6 }}>📞 <a href={'tel:' + b.provider.phone} style={{ color: DARK, fontWeight: 700 }}>{b.provider.phone}</a></div>}
+          {!paid && <div style={{ ...S.muted, marginTop: 6 }}>Contact details are shared after you pay.</div>}
+        </div>
+      )}
+
+      {(b.status === 'PROVIDER_ACCEPTED' || b.status === 'PAYMENT_PENDING') && (
+        <div style={{ ...S.card, borderColor: GREEN }}>
+          <h3 style={S.h3}>Confirm and pay</h3>
+          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: DARK }}>{naira(b.agreed_amount)}</div>
+          <p style={S.muted}>GetHome holds your payment securely and only releases it to the provider after you confirm the job is done.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button style={S.btn} disabled={busy} onClick={function () { act('/pay', {}, null, function (r) { if (r.link) window.location.href = r.link; }); }}>Pay {naira(b.agreed_amount)} now</button>
+            <button style={S.btnGhost} disabled={busy} onClick={function () { if (window.confirm('Look for a different provider?')) act('/decline-provider', {}, 'Looking for another provider…'); }}>Choose a different provider</button>
+          </div>
+          {b.status === 'PAYMENT_PENDING' && <button style={{ ...S.btnGhost, marginTop: 8 }} disabled={busy} onClick={function () { act('/verify-payment', {}, 'Checked your payment.'); }}>I have paid, check my payment</button>}
+        </div>
+      )}
+
+      {paid && b.status !== 'DISPUTED' && b.start_code && ['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE'].indexOf(b.status) !== -1 && (
+        <div style={{ ...S.card, background: '#f0fdf4', borderColor: GREEN }}>
+          <div style={S.muted}>Your confirmation code. Give it to the provider when they arrive:</div>
+          <div style={{ fontSize: '2.2rem', fontWeight: 900, letterSpacing: 8, color: DARK }}>{b.start_code}</div>
+        </div>
+      )}
+
+      {['PROVIDER_EN_ROUTE', 'IN_PROGRESS'].indexOf(b.status) !== -1 && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Tracking</h3>
+          {b.provider_lat ? (
+            <div><div style={S.muted}>Provider shared their location {fmtDate(b.provider_loc_at)}.</div>
+              <a href={'https://www.google.com/maps?q=' + b.provider_lat + ',' + b.provider_lng} target="_blank" rel="noopener noreferrer" style={{ color: DARK, fontWeight: 700 }}>Open in maps</a></div>
+          ) : <div style={S.muted}>{b.status === 'PROVIDER_EN_ROUTE' ? 'Your provider is on the way. Live location appears here if they choose to share it.' : 'The job is in progress.'}</div>}
+          {b.before_photo_urls && b.before_photo_urls.length > 0 && <div style={{ marginTop: 8 }}><div style={S.muted}>Before photos</div><Photos urls={b.before_photo_urls} /></div>}
+        </div>
+      )}
+
+      {b.category_id === 'fumigation' && b.provider && <SafetyBox id={b.id} />}
+
+      {b.status === 'COMPLETED' && (
+        <div style={{ ...S.card, borderColor: GREEN }}>
+          <h3 style={S.h3}>Is the job done?</h3>
+          <p style={S.muted}>The provider marked this job complete. Please check the work. It confirms automatically if you do nothing, unless you report a problem.</p>
+          {b.completion_notes && <p style={{ fontSize: '0.85rem' }}>Provider notes: {b.completion_notes}</p>}
+          <Photos urls={b.completion_photo_urls} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <button style={S.btn} disabled={busy} onClick={function () { act('/confirm', {}, 'Thank you! The provider will be paid.'); }}>Yes, confirm completion</button>
+            <ReportProblem busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Problem reported. GetHome will review it.'); }} />
+          </div>
+        </div>
+      )}
+      {['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS'].indexOf(b.status) !== -1 && (
+        <div style={S.card}><ReportProblem busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Problem reported. GetHome will review it.'); }} /></div>
+      )}
+      {b.status === 'DISPUTED' && <div style={{ ...S.card, borderColor: '#dc2626' }}><h3 style={S.h3}>Problem reported</h3><p style={S.muted}>{b.dispute ? b.dispute.reason : ''}. GetHome is reviewing it and payment to the provider is paused.</p>{b.dispute && b.dispute.resolution_note && <p>{b.dispute.resolution_note}</p>}</div>}
+
+      {['SETTLEMENT_PENDING', 'SETTLED'].indexOf(b.status) !== -1 && <ReviewBox b={b} busy={busy} onSubmit={function (body) { return act('/review', body, 'Thanks for your review!'); }} />}
+      {paid && b.payment && <Receipt id={b.id} />}
+      {b.status === 'REFUNDED' && <div style={S.card}><h3 style={S.h3}>Refunded</h3><p style={S.muted}>Your refund has been processed. Banks can take a few working days to show it.</p></div>}
+
+      {(paid || b.provider) && ['CANCELLED', 'REFUNDED', 'REJECTED', 'SETTLED'].indexOf(b.status) === -1 && <Messages id={b.id} />}
+
+      {canCancel && (
+        <div style={S.card}>
+          <button style={S.btnDanger} disabled={busy} onClick={function () {
+            const why = window.prompt(paid ? 'Cancelling a paid booking may carry a fee depending on timing (free more than 24 hours before the job). Why are you cancelling?' : 'Why are you cancelling?');
+            if (why !== null) act('/cancel', { reason: why }, 'Booking cancelled.');
+          }}>Cancel booking</button>
+          <span style={{ ...S.muted, marginLeft: 10 }}>{paid ? 'Free until 24 hours before the job; a fee applies after that.' : 'Free until you pay.'}</span>
+        </div>
+      )}
+
+      <div style={S.card}>
+        <h3 style={S.h3}>Progress</h3>
+        {(b.history || []).map(function (h, i) {
+          return <div key={i} style={{ fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}><strong>{(STATUS[h.to_status] || [h.to_status])[0]}</strong> <span style={S.muted}>· {fmtDate(h.created_at)}{h.note ? ' · ' + h.note : ''}</span></div>;
+        })}
+      </div>
+      <div style={{ ...S.muted, textAlign: 'center', marginTop: 8 }}>Need help? WhatsApp or call GetHome on +234 913 064 9368</div>
+    </div>
+  );
+}
+
+function Photos({ urls }) {
+  if (!urls || !urls.length) return null;
+  return <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{urls.map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>;
+}
+function ReportProblem({ onSubmit, busy }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [details, setDetails] = useState('');
+  const [photos, setPhotos] = useState([]);
+  if (!open) return <button style={S.btnGhost} onClick={function () { setOpen(true); }}>Report a problem</button>;
+  return (
+    <div style={{ width: '100%', marginTop: 8 }}>
+      <Field label="What went wrong?"><select style={S.input} value={reason} onChange={function (e) { setReason(e.target.value); }}>
+        <option value="">Choose…</option>{['Provider did not arrive', 'Job not done properly', 'Damage to my items or property', 'Quality complaint', 'Safety concern', 'Charged something else', 'Other'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>
+      <Field label="Tell us more"><textarea style={{ ...S.input, minHeight: 64 }} value={details} onChange={function (e) { setDetails(e.target.value); }} /></Field>
+      <FilePicker label="Photos of the problem (optional)" purpose="dispute" max={6} paths={photos} onChange={setPhotos} />
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button style={S.btnDanger} disabled={busy || !reason} onClick={function () { onSubmit({ reason: reason, details: details, photo_paths: photos }); }}>Send report</button>
+        <button style={S.btnGhost} onClick={function () { setOpen(false); }}>Close</button>
+      </div>
+    </div>
+  );
+}
+function ReviewBox({ b, onSubmit, busy }) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  if (b.review) return <div style={S.card}><h3 style={S.h3}>Your review</h3><div style={{ color: GOLD, fontSize: '1.2rem' }}>{'★'.repeat(b.review.rating)}{'☆'.repeat(5 - b.review.rating)}</div><div style={S.muted}>{b.review.comment}</div></div>;
+  return (
+    <div style={S.card}>
+      <h3 style={S.h3}>Rate your provider</h3>
+      <div>{[1, 2, 3, 4, 5].map(function (n) { return <button key={n} type="button" onClick={function () { setRating(n); }} style={{ background: 'none', border: 'none', fontSize: '1.8rem', cursor: 'pointer', color: n <= rating ? GOLD : '#cbd5e1' }}>★</button>; })}</div>
+      <textarea style={{ ...S.input, minHeight: 60 }} placeholder="How was it? (optional)" value={comment} onChange={function (e) { setComment(e.target.value); }} />
+      <button style={{ ...S.btn, marginTop: 8 }} disabled={busy} onClick={function () { onSubmit({ rating: rating, comment: comment }); }}>Submit review</button>
+    </div>
+  );
+}
+function Receipt({ id }) {
+  const [r, setR] = useState(null);
+  const [err, setErr] = useState('');
+  function load() { api('/bookings/' + id + '/receipt').then(setR).catch(function (e) { setErr(e.message); }); }
+  function print() {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    const esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    w.document.write('<html><head><title>Receipt ' + esc(r.booking_ref) + '</title><style>body{font-family:Arial;max-width:520px;margin:30px auto;color:#1f2937}h2{color:#14532d}td{padding:6px 0;border-bottom:1px solid #eee}</style></head><body><h2>' + esc(r.product) + '</h2><div>' + esc(r.company) + ' · ' + esc(r.website) + ' · ' + esc(r.phone) + '</div><h3>Payment receipt</h3><table width="100%">' +
+      [['Booking', r.booking_ref], ['Service', r.service], ['Date', r.date], ['Provider', r.provider], ['Payment reference', r.payment_reference], ['Paid on', r.paid_at ? new Date(r.paid_at).toLocaleString() : ''], ['Amount paid', 'NGN ' + Number(r.amount_paid).toLocaleString()], ['Refunded', 'NGN ' + Number(r.refunded || 0).toLocaleString()]].map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td align="right"><b>' + esc(x[1]) + '</b></td></tr>'; }).join('') +
+      '</table><p>Thank you for choosing GetHome Services.</p><script>window.print()</script></body></html>');
+    w.document.close();
+  }
+  return (
+    <div style={S.card}>
+      {!r ? <button style={S.btnGhost} onClick={load}>View receipt</button> : <button style={S.btnGhost} onClick={print}>Download / print receipt</button>}
+      {err && <span style={{ color: '#b91c1c', fontSize: '0.8rem', marginLeft: 8 }}>{err}</span>}
+    </div>
+  );
+}
+function SafetyBox({ id }) {
+  const { data } = useLoad(function () { return api('/bookings/' + id + '/safety'); }, [id]);
+  if (!data || !data.instructions) return null;
+  const i = data.instructions;
+  return (
+    <div style={{ ...S.card, background: '#fffbeb', borderColor: '#fde68a' }}>
+      <h3 style={{ ...S.h3, color: '#92400e' }}>Before, during and after fumigation</h3>
+      <ul style={{ margin: '0 0 8px 18px', padding: 0, fontSize: '0.82rem', color: '#78350f' }}>{i.general.map(function (g) { return <li key={g}>{g}</li>; })}</ul>
+      {i.provider && i.provider.preparation && <div style={{ fontSize: '0.82rem' }}><strong>From your provider, preparation:</strong> {i.provider.preparation}</div>}
+      {i.provider && i.provider.safety && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Safety procedures:</strong> {i.provider.safety}</div>}
+      {i.provider && i.provider.products && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Products they use:</strong> {i.provider.products}</div>}
+      {i.record && <div style={{ fontSize: '0.84rem', marginTop: 8, padding: 8, background: '#fff', borderRadius: 8 }}><strong>Treatment record:</strong> products used: {i.record.products_used}. Stay out for at least <strong>{i.record.re_entry_hours} hours</strong>{i.record.ventilation_hours ? ', then ventilate for ' + i.record.ventilation_hours + ' hours' : ''}.</div>}
+    </div>
+  );
+}
+export function Messages({ id }) {
+  const { data, reload } = useLoad(function () { return api('/bookings/' + id + '/messages'); }, [id]);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(function () { const t = setInterval(reload, 10000); return function () { clearInterval(t); }; }, [reload]);
+  function send() {
+    if (!text.trim()) return;
+    api('/bookings/' + id + '/messages', 'POST', { body: text }).then(function () { setText(''); setErr(''); reload(); }).catch(function (e) { setErr(e.message); });
+  }
+  return (
+    <div style={S.card}>
+      <h3 style={S.h3}>Messages</h3>
+      <div style={{ maxHeight: 220, overflowY: 'auto', marginBottom: 8 }}>
+        {(data || []).length === 0 && <div style={S.muted}>No messages yet.</div>}
+        {(data || []).map(function (m) { return <div key={m.id} style={{ fontSize: '0.82rem', padding: '4px 0' }}><strong style={{ color: m.sender_role === 'provider' ? DARK : NAVY }}>{m.sender_role}:</strong> {m.body} <span style={{ ...S.muted, fontSize: '0.68rem' }}>{fmtDate(m.created_at)}</span></div>; })}
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input style={S.input} value={text} maxLength={1000} onChange={function (e) { setText(e.target.value); }} onKeyDown={function (e) { if (e.key === 'Enter') send(); }} placeholder="Write a message" />
+        <button style={S.btn} onClick={send}>Send</button>
+      </div>
+      {err && <div style={{ color: '#b91c1c', fontSize: '0.76rem' }}>{err}</div>}
+    </div>
+  );
+}

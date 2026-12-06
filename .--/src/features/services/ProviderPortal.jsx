@@ -1,0 +1,520 @@
+import { useEffect, useState, useRef } from 'react';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, useGeo } from './shared';
+import { Messages } from './ServicesApp';
+
+// Provider side of GetHome Services. Same GetHome login; one provider profile per category.
+const DOC_LABEL = { id: 'Government ID', drivers_licence: "Driver's licence", vehicle_papers: 'Vehicle papers / ownership', insurance: 'Insurance', permit: 'Fumigation permit / licence', business_reg: 'Business registration (CAC)', certificate: 'Qualification certificate', reference: 'Reference letter', other: 'Other' };
+const STATUS_COPY = {
+  pending: ['Registration incomplete', 'Upload every required document so GetHome can review you.', '#b45309'],
+  under_review: ['Under review', 'GetHome is checking your documents. You will be notified as soon as you are verified.', '#0369a1'],
+  verified: ['Verified', 'You can go online and receive bookings.', '#15803d'],
+  rejected: ['Not approved', 'Your registration was not approved. See the note below, fix the issue and contact GetHome.', '#dc2626'],
+  suspended: ['Suspended', 'Your account is suspended. Contact GetHome support.', '#dc2626'],
+};
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export default function ProviderPortal({ catalog, banks }) {
+  const { data, error, reload } = useLoad(function () { return api('/providers/me'); }, []);
+  const [sel, setSel] = useState(null);
+  const [registering, setRegistering] = useState(false);
+  if (error && !data) return <Msg m={{ err: true, text: error }} />;
+  if (!data) return <p style={S.muted}>Loading…</p>;
+  const list = data.providers;
+  if (registering || !list.length) {
+    const have = list.map(function (p) { return p.category_id; });
+    return <Register catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
+  }
+  const current = list.find(function (p) { return p.id === sel; }) || list[0];
+  const remaining = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return list.every(function (p) { return p.category_id !== c; }); });
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        {list.map(function (p) {
+          return <button key={p.id} style={{ ...S.btnGhost, borderColor: p.id === current.id ? DARK : '#e2e8f0', background: p.id === current.id ? '#f0fdf4' : '#fff' }} onClick={function () { setSel(p.id); }}>{CAT[p.category_id].icon} {CAT[p.category_id].name}</button>;
+        })}
+        {remaining.length > 0 && <button style={S.btnGhost} onClick={function () { setRegistering(true); }}>+ Offer another service</button>}
+      </div>
+      <Dashboard key={current.id} provider={current} catalog={catalog} banks={banks} required={data.required_documents[current.category_id]} commission={data.commission_pct} reloadProvider={reload} />
+    </div>
+  );
+}
+
+// ───────────────────────── registration / profile form ─────────────────────────
+function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel, edit, commission }) {
+  const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
+  const [f, setF] = useState(Object.assign({ business_name: '', full_name: '', phone: '', id_type: 'NIN', id_number: '', base_city: 'Abuja', base_state: 'FCT', base_lat: '', base_lng: '', team_size: 1, max_jobs_per_day: category === 'moving' ? 1 : 3,
+    equipment: '', experience: '', references_text: '', safety_procedures: '', approved_products: '', prep_instructions: '', business_reg_no: '', bank_name: '', bank_code: '', account_number: '', account_name: '' }, initial || {}));
+  const [services, setServices] = useState((initial && initial.svc_provider_services) ? initial.svc_provider_services.map(function (x) { return Object.assign({}, x); }) : []);
+  const [areas, setAreas] = useState((initial && initial.svc_provider_areas && initial.svc_provider_areas.length) ? initial.svc_provider_areas.map(function (x) { return Object.assign({}, x); }) : [{ city: 'Abuja', state: 'FCT', radius_km: 25, lat: '', lng: '' }]);
+  const [vehicles, setVehicles] = useState((initial && initial.svc_provider_vehicles) ? initial.svc_provider_vehicles.map(function (x) { return Object.assign({}, x); }) : []);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const geo = useGeo();
+  const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
+  const band = catalog.price_bands[category] || {};
+  const unitLabel = category === 'moving' ? 'Price per km (₦)' : 'Price per room (₦)';
+  const lo = band.min_per_km || band.min_per_room, hi = band.max_per_km || band.max_per_room;
+  const toggleSvc = function (code) {
+    setServices(function (cur) { return cur.some(function (x) { return x.subcategory_code === code; }) ? cur.filter(function (x) { return x.subcategory_code !== code; }) : cur.concat([{ subcategory_code: code, base_price: '', unit_price: '', quote_only: false, active: true }]); });
+  };
+  const upd = function (arr, setArr, i, k, v) { setArr(arr.map(function (x, j) { return j === i ? Object.assign({}, x, { [k]: v }) : x; })); };
+
+  function submit(e) {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    Promise.resolve(onSubmit(Object.assign({}, f, { category: category, services: services, areas: areas, vehicles: vehicles })))
+      .catch(function (x) { setMsg({ err: true, text: x.message }); window.scrollTo({ top: 0, behavior: 'smooth' }); }).finally(function () { setBusy(false); });
+  }
+  return (
+    <form onSubmit={submit}>
+      <Msg m={msg} />
+      <div style={S.card}>
+        <h3 style={S.h3}>About you</h3>
+        <div style={S.grid(230)}>
+          <Field label="Your full name"><input style={S.input} required value={f.full_name} onChange={function (e) { set('full_name', e.target.value); }} /></Field>
+          <Field label="Business name (if any)"><input style={S.input} value={f.business_name || ''} onChange={function (e) { set('business_name', e.target.value); }} /></Field>
+          <Field label="Phone number"><input style={S.input} required value={f.phone} onChange={function (e) { set('phone', e.target.value); }} /></Field>
+          {!edit && <Field label="ID type"><select style={S.input} value={f.id_type} onChange={function (e) { set('id_type', e.target.value); }}>{['NIN', "Driver's licence", "Voter's card", 'International passport'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>}
+          {!edit && <Field label="ID number"><input style={S.input} required value={f.id_number} onChange={function (e) { set('id_number', e.target.value); }} /></Field>}
+          <Field label="Team size"><input style={S.input} type="number" min="1" value={f.team_size} onChange={function (e) { set('team_size', e.target.value); }} /></Field>
+          <Field label="Jobs you can do per day"><input style={S.input} type="number" min="1" value={f.max_jobs_per_day} onChange={function (e) { set('max_jobs_per_day', e.target.value); }} /></Field>
+        </div>
+        <Field label="Experience"><textarea style={{ ...S.input, minHeight: 60 }} value={f.experience || ''} onChange={function (e) { set('experience', e.target.value); }} placeholder="Years in business, kinds of jobs you do…" /></Field>
+        <Field label="References (names and phone numbers)"><textarea style={{ ...S.input, minHeight: 50 }} value={f.references_text || ''} onChange={function (e) { set('references_text', e.target.value); }} /></Field>
+        <Field label="Equipment you use"><textarea style={{ ...S.input, minHeight: 50 }} value={f.equipment || ''} onChange={function (e) { set('equipment', e.target.value); }} /></Field>
+      </div>
+
+      <div style={S.card}>
+        <h3 style={S.h3}>Services and prices</h3>
+        <div style={S.muted}>Choose what you offer. Your price must be inside GetHome's approved range (₦{lo} to ₦{hi}), or tick "quotation only" to price each job yourself. GetHome keeps {commission}% of each completed job.</div>
+        {subs.map(function (s) {
+          const idx = services.findIndex(function (x) { return x.subcategory_code === s.code; });
+          const on = idx !== -1, row = services[idx] || {};
+          return (
+            <div key={s.code} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
+              <label style={{ fontWeight: 700, fontSize: '0.86rem' }}><input type="checkbox" checked={on} onChange={function () { toggleSvc(s.code); }} /> {s.name}</label>
+              {on && (
+                <div style={{ ...S.grid(150), marginTop: 6 }}>
+                  <Field label="Starting price (₦)"><input style={S.input} type="number" min="0" value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
+                  <Field label={unitLabel}><input style={S.input} type="number" min="0" value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
+                  <label style={{ fontSize: '0.8rem', paddingTop: 28 }}><input type="checkbox" checked={!!row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'quote_only', e.target.checked); }} /> Quotation only</label>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={S.card}>
+        <h3 style={S.h3}>Where you work</h3>
+        <div style={S.muted}>Add each area you cover. Capture the centre point with your phone's location so customers near you are matched to you accurately.</div>
+        {areas.map(function (a, i) {
+          return (
+            <div key={i} style={{ ...S.grid(130), alignItems: 'end', borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
+              <Field label="City"><input style={S.input} value={a.city || ''} onChange={function (e) { upd(areas, setAreas, i, 'city', e.target.value); }} /></Field>
+              <Field label="State"><input style={S.input} value={a.state || ''} onChange={function (e) { upd(areas, setAreas, i, 'state', e.target.value); }} /></Field>
+              <Field label="Radius (km)"><input style={S.input} type="number" min="1" max="200" value={a.radius_km} onChange={function (e) { upd(areas, setAreas, i, 'radius_km', e.target.value); }} /></Field>
+              <button type="button" style={S.btnGhost} disabled={geo.busy} onClick={function () { geo.get(function (lat, lng) { setAreas(areas.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: lat, lng: lng }) : x; })); }); }}>{a.lat ? '📍 Captured' : '📍 Use my location'}</button>
+              {areas.length > 1 && <button type="button" style={S.btnGhost} onClick={function () { setAreas(areas.filter(function (_, j) { return j !== i; })); }}>Remove</button>}
+            </div>
+          );
+        })}
+        {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.76rem' }}>{geo.err}</div>}
+        <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setAreas(areas.concat([{ city: '', state: '', radius_km: 20, lat: '', lng: '' }])); }}>+ Add another area</button>
+      </div>
+
+      {category === 'moving' && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Your vehicles</h3>
+          {vehicles.map(function (v, i) {
+            return (
+              <div key={i} style={{ borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
+                <div style={S.grid(150)}>
+                  <Field label="Vehicle type"><select style={S.input} value={v.vehicle_type || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'vehicle_type', e.target.value); }}><option value="">Choose…</option>{catalog.vehicle_types.map(function (t) { return <option key={t.code} value={t.code}>{t.name}</option>; })}</select></Field>
+                  <Field label="Plate number"><input style={S.input} value={v.plate_number || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'plate_number', e.target.value); }} /></Field>
+                  <Field label="Capacity (kg)"><input style={S.input} type="number" value={v.capacity_kg || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'capacity_kg', e.target.value); }} /></Field>
+                  <Field label="Workers available"><input style={S.input} type="number" min="0" value={v.workers_available === undefined ? 2 : v.workers_available} onChange={function (e) { upd(vehicles, setVehicles, i, 'workers_available', e.target.value); }} /></Field>
+                  <Field label="Length (m)"><input style={S.input} type="number" step="0.1" value={v.length_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'length_m', e.target.value); }} /></Field>
+                  <Field label="Width (m)"><input style={S.input} type="number" step="0.1" value={v.width_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'width_m', e.target.value); }} /></Field>
+                  <Field label="Height (m)"><input style={S.input} type="number" step="0.1" value={v.height_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'height_m', e.target.value); }} /></Field>
+                  <Field label="Loading/unloading fee (₦)"><input style={S.input} type="number" value={v.load_unload_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'load_unload_fee', e.target.value); }} /></Field>
+                  <Field label="Extra worker fee (₦ each)"><input style={S.input} type="number" value={v.extra_worker_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'extra_worker_fee', e.target.value); }} /></Field>
+                  <Field label="Packing fee (₦)"><input style={S.input} type="number" value={v.packing_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'packing_fee', e.target.value); }} /></Field>
+                </div>
+                <Field label="Insurance details"><input style={S.input} value={v.insurance_details || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'insurance_details', e.target.value); }} /></Field>
+                <FilePicker label="Vehicle photos" purpose="vehicle" max={4} paths={v.photo_paths || []} onChange={function (p) { upd(vehicles, setVehicles, i, 'photo_paths', p); }} />
+                <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setVehicles(vehicles.filter(function (_, j) { return j !== i; })); }}>Remove vehicle</button>
+              </div>
+            );
+          })}
+          <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setVehicles(vehicles.concat([{ vehicle_type: '', workers_available: 2 }])); }}>+ Add a vehicle</button>
+        </div>
+      )}
+
+      {category === 'fumigation' && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Safety information (required)</h3>
+          <Field label="Business registration number (CAC)"><input style={S.input} value={f.business_reg_no || ''} onChange={function (e) { set('business_reg_no', e.target.value); }} /></Field>
+          <Field label="Approved products and treatment methods you use"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.approved_products || ''} onChange={function (e) { set('approved_products', e.target.value); }} /></Field>
+          <Field label="Your safety procedures"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.safety_procedures || ''} onChange={function (e) { set('safety_procedures', e.target.value); }} /></Field>
+          <Field label="What customers must do before you arrive (shown to them)"><textarea style={{ ...S.input, minHeight: 70 }} required value={f.prep_instructions || ''} onChange={function (e) { set('prep_instructions', e.target.value); }} /></Field>
+        </div>
+      )}
+
+      {edit && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Bank account for payouts</h3>
+          <div style={S.grid(220)}>
+            <Field label="Bank"><select style={S.input} value={f.bank_code || ''} onChange={function (e) { const b = banks.find(function (x) { return x.code === e.target.value; }); set('bank_code', e.target.value); set('bank_name', b ? b.name : ''); }}><option value="">Choose bank…</option>{banks.map(function (b) { return <option key={b.code} value={b.code}>{b.name}</option>; })}</select></Field>
+            <Field label="Account number"><input style={S.input} maxLength={10} value={f.account_number || ''} onChange={function (e) { set('account_number', e.target.value.replace(/\D/g, '')); }} /></Field>
+            <Field label="Account name"><input style={S.input} value={f.account_name || ''} onChange={function (e) { set('account_name', e.target.value); }} /></Field>
+          </div>
+        </div>
+      )}
+      <button style={{ ...S.btn, width: '100%', padding: 14 }} disabled={busy}>{busy ? 'Saving…' : submitLabel}</button>
+    </form>
+  );
+}
+
+function Register({ catalog, banks, required, taken, onDone, onCancel, commission }) {
+  const open = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return taken.indexOf(c) === -1; });
+  const [category, setCategory] = useState(open[0]);
+  const [step, setStep] = useState('form');
+  const [created, setCreated] = useState(null);
+  const [docs, setDocs] = useState({});
+  const req = required[category] || [];
+  function submit(body) {
+    const documents = [];
+    Object.keys(docs).forEach(function (t) { (docs[t] || []).forEach(function (p) { documents.push({ doc_type: t, file_path: p }); }); });
+    return api('/providers/register', 'POST', Object.assign({}, body, { documents: documents })).then(function (r) { setCreated(r); setStep('done'); });
+  }
+  if (step === 'done') {
+    return <div style={S.card}><h3 style={S.h3}>Registration received ✅</h3><p style={S.muted}>{created.status === 'under_review' ? 'GetHome is now reviewing your documents. You will be notified when you are verified.' : 'Open your dashboard and upload the remaining required documents so we can review you.'}</p><button style={S.btn} onClick={onDone}>Go to my dashboard</button></div>;
+  }
+  return (
+    <div>
+      <div style={{ ...S.card, borderColor: GOLD + '99' }}>
+        <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>Become a GetHome Services provider</h3>
+        <p style={S.muted}>Earn from customers near you. You use your existing GetHome account. GetHome verifies every provider before they receive bookings, and keeps {commission}% of each completed job (you receive {100 - commission}%).</p>
+        <Field label="What do you provide?">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {open.map(function (c) { return <button type="button" key={c} style={{ ...S.btnGhost, borderColor: c === category ? DARK : '#e2e8f0', background: c === category ? '#f0fdf4' : '#fff' }} onClick={function () { setCategory(c); }}>{CAT[c].icon} {CAT[c].name}</button>; })}
+          </div>
+        </Field>
+        {onCancel && <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={onCancel}>Cancel</button>}
+      </div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Documents</h3>
+        <div style={S.muted}>Upload clear photos or PDFs. Required: {req.map(function (t) { return DOC_LABEL[t]; }).join(', ')}.</div>
+        {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance'] : ['reference']).map(function (t) {
+          return <FilePicker key={category + t} label={DOC_LABEL[t] + (req.indexOf(t) !== -1 ? ' (required)' : ' (optional)')} purpose="doc" max={3} accept="image/*,application/pdf" paths={docs[t] || []} onChange={function (p) { setDocs(function (d) { return Object.assign({}, d, { [t]: p }); }); }} />;
+        })}
+      </div>
+      <ProviderForm key={category} catalog={catalog} banks={banks} category={category} onSubmit={submit} submitLabel="Submit registration" commission={commission} />
+    </div>
+  );
+}
+
+// ───────────────────────── dashboard ─────────────────────────
+function Dashboard({ provider: p, catalog, banks, required, commission, reloadProvider }) {
+  const [tab, setTab] = useState('overview');
+  const [msg, setMsg] = useState(null);
+  const jobs = useLoad(function () { return api('/providers/' + p.id + '/jobs'); }, [p.id]);
+  const earnings = useLoad(function () { return api('/providers/' + p.id + '/earnings'); }, [p.id]);
+  const notes = useLoad(function () { return api('/notifications'); }, []);
+  const copy = STATUS_COPY[p.status];
+  const verified = p.status === 'verified';
+  const refresh = function () { jobs.reload(); earnings.reload(); notes.reload(); reloadProvider(); };
+
+  // keep requests fresh while online
+  useEffect(function () { if (!verified) return undefined; const t = setInterval(function () { jobs.reload(); }, 15000); return function () { clearInterval(t); }; }, [verified]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function toggleOnline() {
+    api('/providers/' + p.id + '/online', 'POST', { online: !p.is_online }).then(function () { reloadProvider(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  const J = jobs.data || { offers: [], active: [], history: [] };
+  const E = earnings.data;
+  const unread = (notes.data || []).filter(function (n) { return !n.is_read && n.audience === 'provider'; }).length;
+  return (
+    <div>
+      <div style={{ ...S.card, borderColor: copy[2] }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontWeight: 800, color: NAVY, fontSize: '1.05rem' }}>{p.business_name || p.full_name}</div>
+            <div style={{ fontWeight: 700, color: copy[2], fontSize: '0.82rem' }}>{copy[0]}</div>
+            <div style={S.muted}>{copy[1]}{p.status_note ? ' Note: ' + p.status_note : ''}</div>
+          </div>
+          <button style={{ ...S.btn, background: p.is_online ? '#dc2626' : GREEN, minWidth: 140 }} disabled={!verified} onClick={toggleOnline}>{p.is_online ? 'Go offline' : 'Go online'}</button>
+        </div>
+        {p.is_online && <div style={{ ...S.muted, color: DARK, fontWeight: 700, marginTop: 6 }}>● You are online and can receive booking requests.</div>}
+      </div>
+      <Msg m={msg} />
+      <Tabs active={tab} onChange={function (t) { setTab(t); if (t === 'notifications') api('/notifications/read', 'POST', {}).then(notes.reload); }} tabs={[['overview', 'Overview'], ['requests', 'Requests' + (J.offers.length ? ' (' + J.offers.length + ')' : '')], ['active', 'Active jobs' + (J.active.length ? ' (' + J.active.length + ')' : '')], ['history', 'Completed'], ['earnings', 'Earnings'], ['services', 'Services & availability'], ['profile', 'Profile & documents'], ['notifications', 'Alerts' + (unread ? ' (' + unread + ')' : '')]]} />
+
+      {tab === 'overview' && (
+        <div>
+          <div style={S.grid(150)}>
+            <Stat label="Open requests" value={J.offers.length} />
+            <Stat label="Active jobs" value={J.active.length} />
+            <Stat label="Jobs completed" value={p.jobs_completed} />
+            <Stat label="Rating" value={p.rating_count ? '★ ' + Number(p.rating_avg).toFixed(1) + ' (' + p.rating_count + ')' : 'No reviews yet'} />
+            <Stat label="Available to withdraw" value={E ? naira(E.available) : '-'} tone={GREEN} />
+            <Stat label="Waiting for customer confirmation" value={E ? naira(E.pending_confirmation) : '-'} />
+          </div>
+          {!verified && <div style={{ ...S.card, marginTop: 12 }}><h3 style={S.h3}>To get verified</h3><p style={S.muted}>Required documents: {required.map(function (t) { return DOC_LABEL[t]; }).join(', ')}. Upload them in "Profile & documents".</p></div>}
+        </div>
+      )}
+      {tab === 'requests' && (
+        <div>
+          {!verified && <Msg m={{ err: true, text: 'You can accept jobs once GetHome has verified your account.' }} />}
+          {J.offers.length === 0 && <div style={S.card}><p style={S.muted}>{p.is_online ? 'No requests right now. New ones appear here instantly and by email.' : 'Go online to receive requests.'}</p></div>}
+          {J.offers.map(function (o) { return <JobCard key={o.id} job={o} provider={p} kind="offer" commission={commission} onChange={refresh} />; })}
+        </div>
+      )}
+      {tab === 'active' && (<div>{J.active.length === 0 && <div style={S.card}><p style={S.muted}>No active jobs.</p></div>}{J.active.map(function (o) { return <JobCard key={o.id} job={o} provider={p} kind="active" commission={commission} onChange={refresh} />; })}</div>)}
+      {tab === 'history' && (<div>{J.history.length === 0 && <div style={S.card}><p style={S.muted}>Nothing here yet.</p></div>}{J.history.map(function (o) { return <JobCard key={o.id} job={o} provider={p} kind="history" commission={commission} onChange={refresh} />; })}</div>)}
+      {tab === 'earnings' && <Earnings p={p} data={E} commission={commission} reload={refresh} />}
+      {tab === 'services' && <ServicesTab p={p} catalog={catalog} banks={banks} commission={commission} onSaved={refresh} />}
+      {tab === 'profile' && <ProfileTab p={p} catalog={catalog} banks={banks} required={required} commission={commission} onSaved={refresh} />}
+      {tab === 'notifications' && (
+        <div>{(notes.data || []).filter(function (n) { return n.audience === 'provider'; }).length === 0 && <div style={S.card}><p style={S.muted}>No alerts yet.</p></div>}
+          {(notes.data || []).filter(function (n) { return n.audience === 'provider'; }).map(function (n) { return <div key={n.id} style={{ ...S.card, borderLeft: '4px solid ' + (n.is_read ? '#e2e8f0' : GREEN) }}><div style={{ fontWeight: 800, color: NAVY, fontSize: '0.88rem' }}>{n.title}</div><div style={S.muted}>{n.message}</div><div style={{ ...S.muted, fontSize: '0.68rem' }}>{fmtDate(n.created_at)}</div></div>; })}</div>
+      )}
+    </div>
+  );
+}
+
+function JobCard({ job: j, provider: p, kind, commission, onChange }) {
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [quote, setQuote] = useState({ amount: '', eta: '', message: '' });
+  const [code, setCode] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [notes, setNotes] = useState('');
+  const [safety, setSafety] = useState({ products_used: '', re_entry_hours: 4, ventilation_hours: 2, notes: '' });
+  const [delivered, setDelivered] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const watch = useRef(null);
+  const d = j.details || {};
+  function post(path, body, ok) {
+    setBusy(true); setMsg(null);
+    return api('/jobs/' + j.id + path, 'POST', Object.assign({ provider_id: p.id }, body || {})).then(function (r) { if (ok) setMsg({ text: ok }); onChange(); return r; })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); onChange(); }).finally(function () { setBusy(false); });
+  }
+  useEffect(function () { return function () { if (watch.current !== null && navigator.geolocation) navigator.geolocation.clearWatch(watch.current); }; }, []);
+  function shareLocation() {
+    if (!navigator.geolocation) return;
+    if (sharing) { navigator.geolocation.clearWatch(watch.current); watch.current = null; setSharing(false); return; }
+    setSharing(true);
+    let last = 0;
+    watch.current = navigator.geolocation.watchPosition(function (pos) {
+      if (Date.now() - last < 20000) return; last = Date.now();
+      api('/jobs/' + j.id + '/location', 'POST', { provider_id: p.id, lat: pos.coords.latitude, lng: pos.coords.longitude }).catch(function () {});
+    }, function () { setSharing(false); }, { enableHighAccuracy: true });
+  }
+  const earn = j.earnings || (j.offer && j.offer.proposed_earnings);
+  return (
+    <div style={S.card}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontWeight: 800, color: NAVY }}>{CAT[j.category_id].icon} {j.subcategory_code.replace(/_/g, ' ')} <span style={{ ...S.muted, fontWeight: 500 }}>· {j.ref}</span></div>
+        <Badge status={j.status} />
+      </div>
+      <div style={{ ...S.grid(150), marginTop: 8 }}>
+        <Stat label="When" value={fmtDay(j.scheduled_date) + (j.scheduled_time ? ' ' + j.scheduled_time : '')} />
+        <Stat label="Area" value={j.city} />
+        {j.offer && j.offer.distance_km !== null && j.offer.distance_km !== undefined && <Stat label="Distance from you" value={j.offer.distance_km + ' km'} />}
+        {j.distance_km ? <Stat label="Trip distance" value={j.distance_km + ' km'} /> : null}
+        <Stat label={kind === 'offer' && j.pricing_mode === 'quote' ? 'Customer pays' : 'Job price'} value={j.agreed_amount ? naira(j.agreed_amount) : j.offer && j.offer.proposed_amount ? naira(j.offer.proposed_amount) : 'You quote'} />
+        {earn ? <Stat label={'You earn (after ' + commission + '% GetHome fee)'} value={naira(earn)} tone={GREEN} /> : null}
+      </div>
+      <div style={{ ...S.muted, marginTop: 8 }}>
+        {d.property_type ? d.property_type + ' · ' : ''}{d.bedrooms !== undefined ? d.bedrooms + ' bedroom(s) · ' : ''}{d.bathrooms ? d.bathrooms + ' bathroom(s) · ' : ''}{d.size_sqm ? d.size_sqm + ' sqm · ' : ''}
+        {d.frequency && d.frequency !== 'once' ? d.frequency + ' · ' : ''}{d.pest_type ? d.pest_type + ' (' + d.severity + ') · ' : ''}{d.volume ? 'load: ' + d.volume + ' · ' : ''}{d.heavy_items ? 'heavy items · ' : ''}
+        {d.workers_needed ? d.workers_needed + ' workers · ' : ''}{d.packing_help ? 'packing · ' : ''}{d.loading_help ? 'loading/unloading' : ''}
+      </div>
+      {d.items && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Items:</strong> {d.items}</div>}
+      {d.furniture && <div style={{ fontSize: '0.82rem' }}><strong>Furniture/appliances:</strong> {d.furniture}</div>}
+      {d.notes && <div style={{ fontSize: '0.82rem' }}><strong>Notes:</strong> {d.notes}</div>}
+      {j.address ? (
+        <div style={{ marginTop: 8, padding: 10, background: '#f0fdf4', borderRadius: 10, fontSize: '0.84rem' }}>
+          <div><strong>Address:</strong> {j.address}{j.lat ? <> · <a href={'https://www.google.com/maps?q=' + j.lat + ',' + j.lng} target="_blank" rel="noopener noreferrer">map</a></> : null}</div>
+          {j.dest_address && <div><strong>Destination:</strong> {j.dest_address}</div>}
+          {j.customer && <div><strong>Customer:</strong> {j.customer.name || ''} {j.customer.phone ? <a href={'tel:' + j.customer.phone}>{j.customer.phone}</a> : ''}</div>}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{(j.photo_urls || []).map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>
+        </div>
+      ) : kind !== 'history' && <div style={{ ...S.muted, marginTop: 6 }}>🔒 The exact address and customer contact appear after the customer pays.</div>}
+      <Msg m={msg} />
+
+      {kind === 'offer' && j.pricing_mode === 'instant' && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <button style={S.btn} disabled={busy || p.status !== 'verified'} onClick={function () { post('/accept', {}, 'Job accepted! The customer will now confirm and pay.'); }}>Accept job</button>
+          <button style={S.btnGhost} disabled={busy} onClick={function () { post('/reject', {}, 'Declined.'); }}>Decline</button>
+          {j.offer && <span style={{ ...S.muted, alignSelf: 'center' }}>Reply before {fmtDate(j.offer.expires_at)}</span>}
+        </div>
+      )}
+      {kind === 'offer' && j.pricing_mode === 'quote' && (
+        <div style={{ marginTop: 10 }}>
+          {j.my_quote ? <div style={{ fontWeight: 700, color: DARK }}>You quoted {naira(j.my_quote.amount)}. Waiting for the customer.</div> : null}
+          <div style={S.grid(150)}>
+            <Field label="Your price (₦)"><input style={S.input} type="number" min="1" value={quote.amount} onChange={function (e) { setQuote({ ...quote, amount: e.target.value }); }} /></Field>
+            <Field label="When can you come?"><input style={S.input} value={quote.eta} onChange={function (e) { setQuote({ ...quote, eta: e.target.value }); }} placeholder="e.g. 8am on the day" /></Field>
+          </div>
+          <Field label="Message to customer"><input style={S.input} value={quote.message} onChange={function (e) { setQuote({ ...quote, message: e.target.value }); }} /></Field>
+          {quote.amount > 0 && <div style={S.muted}>You would receive {naira(quote.amount * (1 - commission / 100))} after the {commission}% GetHome fee.</div>}
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button style={S.btn} disabled={busy || p.status !== 'verified' || !quote.amount} onClick={function () { post('/quote', { amount: quote.amount, eta: quote.eta, message: quote.message }, 'Quotation sent.'); }}>{j.my_quote ? 'Update quotation' : 'Send quotation'}</button>
+            <button style={S.btnGhost} disabled={busy} onClick={function () { post('/reject', {}, 'Declined.'); }}>Not interested</button>
+          </div>
+        </div>
+      )}
+      {kind === 'active' && (
+        <div style={{ marginTop: 10 }}>
+          {(j.status === 'PROVIDER_ACCEPTED' || j.status === 'PAYMENT_PENDING') && <div style={S.muted}>Waiting for the customer to pay.</div>}
+          {j.status === 'PAYMENT_CONFIRMED' && <button style={S.btn} disabled={busy} onClick={function () { post('/en-route', {}, 'Customer notified that you are on the way.'); }}>I am on the way</button>}
+          {['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE'].indexOf(j.status) !== -1 && (
+            <div style={{ marginTop: 10 }}>
+              <Field label="Start the job: ask the customer for their 4-digit code"><input style={{ ...S.input, maxWidth: 160, letterSpacing: 4, fontWeight: 800 }} inputMode="numeric" maxLength={4} value={code} onChange={function (e) { setCode(e.target.value.replace(/\D/g, '')); }} /></Field>
+              <FilePicker label={j.category_id === 'cleaning' ? 'Before photos (recommended)' : 'Photos before starting (optional)'} purpose="job" max={6} paths={photos} onChange={setPhotos} />
+              <button style={{ ...S.btnDark, marginTop: 8 }} disabled={busy || code.length !== 4} onClick={function () { post('/start', { code: code, before_photo_paths: photos }, 'Job started.'); }}>Start job</button>
+              <button style={{ ...S.btnGhost, marginTop: 8, marginLeft: 8 }} onClick={shareLocation}>{sharing ? '⏹ Stop sharing my location' : '📍 Share my live location with the customer'}</button>
+            </div>
+          )}
+          {j.status === 'IN_PROGRESS' && (
+            <div style={{ marginTop: 10 }}>
+              {j.category_id === 'fumigation' && (
+                <div style={{ background: '#fffbeb', padding: 10, borderRadius: 10, marginBottom: 8 }}>
+                  <strong style={{ fontSize: '0.84rem' }}>Treatment record (required)</strong>
+                  <Field label="Products used"><input style={S.input} value={safety.products_used} onChange={function (e) { setSafety({ ...safety, products_used: e.target.value }); }} /></Field>
+                  <div style={S.grid(150)}>
+                    <Field label="Customer must stay out (hours)"><input style={S.input} type="number" min="0" value={safety.re_entry_hours} onChange={function (e) { setSafety({ ...safety, re_entry_hours: e.target.value }); }} /></Field>
+                    <Field label="Ventilate for (hours)"><input style={S.input} type="number" min="0" value={safety.ventilation_hours} onChange={function (e) { setSafety({ ...safety, ventilation_hours: e.target.value }); }} /></Field>
+                  </div>
+                </div>
+              )}
+              {j.category_id === 'moving' && <label style={{ fontSize: '0.84rem' }}><input type="checkbox" checked={delivered} onChange={function (e) { setDelivered(e.target.checked); }} /> All items were delivered to the destination</label>}
+              <FilePicker label={j.category_id === 'cleaning' ? 'After photos' : 'Completion photos'} purpose="job" max={8} paths={photos} onChange={setPhotos} />
+              <Field label="Notes for the customer"><input style={S.input} value={notes} onChange={function (e) { setNotes(e.target.value); }} /></Field>
+              <button style={{ ...S.btn, marginTop: 8 }} disabled={busy || (j.category_id === 'moving' && !delivered) || (j.category_id === 'fumigation' && !safety.products_used)} onClick={function () { post('/complete', { photo_paths: photos, notes: notes, delivered: delivered, safety_record: safety }, 'Marked complete. The customer will confirm.'); }}>Mark job complete</button>
+              <button style={{ ...S.btnGhost, marginTop: 8, marginLeft: 8 }} onClick={shareLocation}>{sharing ? '⏹ Stop sharing location' : '📍 Share live location'}</button>
+            </div>
+          )}
+          {['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS'].indexOf(j.status) !== -1 && <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer', fontSize: '0.8rem', color: '#b91c1c' }}>Report a problem with this job</summary>
+            <ProviderDispute busy={busy} onSubmit={function (reason, details) { return post('/dispute', { reason: reason, details: details }, 'Reported to GetHome.'); }} /></details>}
+          {j.status !== 'PROVIDER_ACCEPTED' && j.status !== 'PAYMENT_PENDING' && <Messages id={j.id} />}
+        </div>
+      )}
+      {kind === 'active' && (j.status === 'PROVIDER_ACCEPTED' || j.status === 'PAYMENT_PENDING') && <Messages id={j.id} />}
+    </div>
+  );
+}
+function ProviderDispute({ onSubmit, busy }) {
+  const [reason, setReason] = useState('');
+  const [details, setDetails] = useState('');
+  return <div><input style={{ ...S.input, margin: '6px 0' }} placeholder="What happened?" value={reason} onChange={function (e) { setReason(e.target.value); }} /><textarea style={{ ...S.input, minHeight: 50 }} placeholder="Details" value={details} onChange={function (e) { setDetails(e.target.value); }} /><button style={{ ...S.btnDanger, marginTop: 6 }} disabled={busy || !reason} onClick={function () { onSubmit(reason, details); }}>Send to GetHome</button></div>;
+}
+
+function Earnings({ p, data, commission, reload }) {
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return <p style={S.muted}>Loading…</p>;
+  function withdraw() {
+    setBusy(true); setMsg(null);
+    api('/providers/' + p.id + '/payouts', 'POST', {}).then(function () { setMsg({ text: 'Withdrawal requested. GetHome will pay it to your bank account.' }); reload(); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  return (
+    <div>
+      <div style={S.grid(160)}>
+        <Stat label="Available to withdraw" value={naira(data.available)} tone={GREEN} />
+        <Stat label="Waiting for customer confirmation" value={naira(data.pending_confirmation)} />
+        <Stat label="Withdrawal in progress" value={naira(data.in_payout)} />
+        <Stat label="Paid out so far" value={naira(data.paid_out)} />
+      </div>
+      <div style={{ ...S.card, marginTop: 12 }}>
+        <button style={S.btn} disabled={busy || data.available <= 0} onClick={withdraw}>Withdraw {naira(data.available)}</button>
+        <span style={{ ...S.muted, marginLeft: 10 }}>Paid to {p.account_number ? p.bank_name + ' ' + p.account_number : 'your bank account (add it in Profile & documents)'}</span>
+        <Msg m={msg} />
+      </div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Commission breakdown</h3>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '0.8rem' }}>
+            <thead><tr>{['Booking', 'Customer paid', 'GetHome fee', 'You earn', 'Status'].map(function (h) { return <th key={h} style={{ textAlign: 'left', padding: 6, borderBottom: '2px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>; })}</tr></thead>
+            <tbody>{data.commissions.map(function (c) {
+              return <tr key={c.booking_id}><td style={{ padding: 6, borderBottom: '1px solid #f1f5f9' }}>{c.svc_bookings && c.svc_bookings.ref}</td><td style={{ padding: 6, borderBottom: '1px solid #f1f5f9' }}>{naira(c.gross_amount)}</td><td style={{ padding: 6, borderBottom: '1px solid #f1f5f9' }}>{naira(c.commission_amount)} ({c.commission_pct}%)</td><td style={{ padding: 6, borderBottom: '1px solid #f1f5f9', fontWeight: 800 }}>{naira(c.provider_amount)}</td><td style={{ padding: 6, borderBottom: '1px solid #f1f5f9' }}>{({ held: 'Waiting for customer', earned: 'Available', paid_out: 'Paid', reversed: 'Refunded' })[c.status]}</td></tr>;
+            })}</tbody>
+          </table>
+          {!data.commissions.length && <div style={S.muted}>No earnings yet.</div>}
+        </div>
+      </div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Payment history</h3>
+        {data.payouts.map(function (x) { return <div key={x.id} style={{ fontSize: '0.82rem', padding: '5px 0', borderBottom: '1px solid #f1f5f9' }}><strong>{naira(x.amount)}</strong> · {x.status} · {fmtDate(x.requested_at)}{x.note ? ' · ' + x.note : ''}</div>; })}
+        {!data.payouts.length && <div style={S.muted}>No withdrawals yet.</div>}
+      </div>
+    </div>
+  );
+}
+
+function ServicesTab({ p, catalog, banks, commission, onSaved }) {
+  const [msg, setMsg] = useState(null);
+  const [win, setWin] = useState((p.svc_provider_availability || []).map(function (w) { return Object.assign({}, w); }));
+  const hasDay = function (n) { return win.some(function (w) { return w.weekday === n; }); };
+  function saveHours() {
+    api('/providers/' + p.id, 'PUT', { availability: win }).then(function () { setMsg({ text: 'Working hours saved.' }); onSaved(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  return (
+    <div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Working hours</h3>
+        <div style={S.muted}>Customers are only matched to you inside these hours. With none selected you are open every day.</div>
+        {DAYS.map(function (name, n) {
+          const w = win.find(function (x) { return x.weekday === n; });
+          return (
+            <div key={n} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '5px 0', flexWrap: 'wrap' }}>
+              <label style={{ width: 110, fontSize: '0.84rem' }}><input type="checkbox" checked={hasDay(n)} onChange={function (e) { setWin(e.target.checked ? win.concat([{ weekday: n, start_time: '08:00', end_time: '18:00' }]) : win.filter(function (x) { return x.weekday !== n; })); }} /> {name}</label>
+              {w && <><input type="time" style={{ ...S.input, width: 120 }} value={w.start_time} onChange={function (e) { setWin(win.map(function (x) { return x.weekday === n ? { ...x, start_time: e.target.value } : x; })); }} /> to <input type="time" style={{ ...S.input, width: 120 }} value={w.end_time} onChange={function (e) { setWin(win.map(function (x) { return x.weekday === n ? { ...x, end_time: e.target.value } : x; })); }} /></>}
+            </div>
+          );
+        })}
+        <button style={{ ...S.btn, marginTop: 8 }} onClick={saveHours}>Save hours</button>
+        <Msg m={msg} />
+      </div>
+      <h3 style={S.h3}>Services, prices, areas {p.category_id === 'moving' ? 'and vehicles' : ''}</h3>
+      <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save changes"
+        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { services: b.services, areas: b.areas, vehicles: b.vehicles, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, equipment: b.equipment, safety_procedures: b.safety_procedures, approved_products: b.approved_products, prep_instructions: b.prep_instructions }).then(function () { setMsg({ text: 'Saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+    </div>
+  );
+}
+
+function ProfileTab({ p, catalog, banks, required, commission, onSaved }) {
+  const [docPaths, setDocPaths] = useState({});
+  const [msg, setMsg] = useState(null);
+  const have = (p.svc_provider_documents || []);
+  function upload(type, paths) {
+    setDocPaths(function (d) { return Object.assign({}, d, { [type]: paths }); });
+    const fresh = paths.filter(function (x) { return !have.some(function (h) { return h.file_path === x; }); });
+    Promise.all(fresh.map(function (path) { return api('/providers/' + p.id + '/documents', 'POST', { doc_type: type, file_path: path }); }))
+      .then(function () { setMsg({ text: 'Document uploaded.' }); setDocPaths({}); onSaved(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  return (
+    <div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Verification documents</h3>
+        <Msg m={msg} />
+        {required.concat(['insurance', 'business_reg', 'certificate', 'reference', 'other'].filter(function (t) { return required.indexOf(t) === -1; })).map(function (t) {
+          const mine = have.filter(function (d) { return d.doc_type === t; });
+          return (
+            <div key={t} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{DOC_LABEL[t]} {required.indexOf(t) !== -1 && <span style={{ color: '#b91c1c' }}>*</span>}</div>
+              {mine.map(function (d) { return <div key={d.id} style={{ fontSize: '0.78rem', color: d.status === 'approved' ? '#15803d' : d.status === 'rejected' ? '#dc2626' : '#b45309' }}>● {d.status}{d.note ? ' - ' + d.note : ''} <span style={S.muted}>({fmtDate(d.uploaded_at)})</span></div>; })}
+              <FilePicker label="" purpose="doc" max={3} accept="image/*,application/pdf" paths={docPaths[t] || []} onChange={function (paths) { upload(t, paths); }} />
+            </div>
+          );
+        })}
+      </div>
+      <h3 style={S.h3}>Profile and bank account</h3>
+      <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save profile"
+        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { full_name: b.full_name, business_name: b.business_name, phone: b.phone, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, experience: b.experience, references_text: b.references_text, equipment: b.equipment, bank_name: b.bank_name, bank_code: b.bank_code, account_number: b.account_number, account_name: b.account_name }).then(function () { setMsg({ text: 'Profile saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+    </div>
+  );
+}

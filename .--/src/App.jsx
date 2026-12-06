@@ -9,6 +9,8 @@ import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
+import ServicesApp from './features/services/ServicesApp';
+import AdminServices from './features/services/AdminServices';
 import { matchesCity } from './constants/cityAreas';
 import { gxSignupMeta, linkAttribution, attachAiSession } from './utils/growth';
 import { updateAdMobBanner } from './utils/admob';
@@ -6620,7 +6622,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     ['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
-    ['staff-payments','Staff Payments'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
+    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
   ];
   function switchTab(t) {
     setAdminTab(t);
@@ -9856,6 +9858,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 
 {/* ── INBOX ── */}
             {adminTab === 'gethome-agents' && <GethomeAgents />}
+            {adminTab === 'services-mgmt' && <AdminServices />}
             {adminTab === 'outreach' && <OutreachCommandCentre />}
 
             {adminTab === 'inbox' && (
@@ -18661,28 +18664,8 @@ function AppContent() {
           </section>
         )}
         {currentTab === 'services' && (
-          <section>
-            <div style={{ marginBottom: '26px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: isMobile ? '1.1rem' : '1.5rem', fontWeight: '700', margin: '0 0 6px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.5px' }}>Our Services</h2>
-              <p style={{ color: '#64748b', fontSize: '0.84rem', margin: 0, fontFamily: "'Inter', sans-serif" }}>Professional move-in services, get a custom quote via WhatsApp</p>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '16px' : '24px' }}>
-              {[
-                { key: 'cleaning', icon: '🧹', title: 'Professional Deep Cleaning', desc: 'Post-construction scrub, pre-move-in cleaning, and fumigation services', Form: CleaningQuoteForm },
-                { key: 'moving', icon: '🚛', title: 'Relocation and Haulage', desc: 'Packing crew, moving truck, and safe transport to your new home', Form: MovingQuoteForm }
-              ].map(function(svc){
-                return (
-                  <div key={svc.key} style={{ ...cardStyle, padding: isMobile ? '20px' : '28px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                      <div style={{ fontSize: '1.5rem', lineHeight: 1 }}>{svc.icon}</div>
-                      <h3 style={{ color: '#0a2240', fontSize: isMobile ? '0.95rem' : '1.05rem', fontWeight: '700', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.3px' }}>{svc.title}</h3>
-                    </div>
-                    <p style={{ color: '#64748b', fontSize: '0.82rem', margin: '0 0 20px 0', lineHeight: '1.6', fontFamily: "'Inter', sans-serif" }}>{svc.desc}</p>
-                    <svc.Form globalSettings={globalSettings} />
-                  </div>
-                );
-              })}
-            </div>
+          <section style={{ padding: isMobile ? '12px 0' : '20px 0' }}>
+            <ServicesApp user={user} AuthForm={InlineAuthForm} banks={NIGERIAN_BANKS} onLogin={function(u){ setUser(u); localStorage.setItem('gh_user', JSON.stringify(u)); }} />
           </section>
         )}
         {currentTab === 'upload' && (
