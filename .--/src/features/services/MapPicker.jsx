@@ -36,8 +36,8 @@ export default function MapPicker({ label, value, onPick, height, placeholder })
   function resolve(lat, lng) {
     place(lat, lng);
     setErr('');
-    api('/reverse?lat=' + lat + '&lng=' + lng).then(function (r) { pickRef.current({ lat: lat, lng: lng, address: r.label || '', city: r.city || '', state: r.state || '' }); })
-      .catch(function () { pickRef.current({ lat: lat, lng: lng, address: '', city: '', state: '' }); });
+    api('/reverse?lat=' + lat + '&lng=' + lng).then(function (r) { pickRef.current({ lat: lat, lng: lng, address: r.label || '', city: r.city || '', state: r.state || '', area: r.area || '' }); })
+      .catch(function () { pickRef.current({ lat: lat, lng: lng, address: '', city: '', state: '', area: '' }); });
   }
 
   useEffect(function () {
@@ -60,7 +60,7 @@ export default function MapPicker({ label, value, onPick, height, placeholder })
   function choose(r) {
     setResults([]); setQ(r.label);
     place(r.lat, r.lng, 16);
-    pickRef.current({ lat: r.lat, lng: r.lng, address: r.label, city: r.city, state: r.state });
+    pickRef.current({ lat: r.lat, lng: r.lng, address: r.label, city: r.city, state: r.state, area: r.area || '' });
   }
   return (
     <div style={{ marginTop: 6 }}>

@@ -14,16 +14,17 @@ const STATUS_COPY = {
 };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export default function ProviderPortal({ catalog, banks }) {
+export default function ProviderPortal({ catalog, banks, startCategory }) {
   const { data, error, reload } = useLoad(function () { return api('/providers/me'); }, []);
   const [sel, setSel] = useState(null);
   const [registering, setRegistering] = useState(false);
+  const [wanted, setWanted] = useState(startCategory || null);
   if (error && !data) return <Msg m={{ err: true, text: error }} />;
   if (!data) return <p style={S.muted}>Loading…</p>;
   const list = data.providers;
   if (registering || !list.length) {
     const have = list.map(function (p) { return p.category_id; });
-    return <Register catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
+    return <Register wanted={wanted} catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
   }
   const current = list.find(function (p) { return p.id === sel; }) || list[0];
   const remaining = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return list.every(function (p) { return p.category_id !== c; }); });
@@ -47,6 +48,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
     equipment: '', experience: '', references_text: '', safety_procedures: '', approved_products: '', prep_instructions: '', business_reg_no: '', bank_name: '', bank_code: '', account_number: '', account_name: '' }, initial || {}));
   const [services, setServices] = useState((initial && initial.svc_provider_services) ? initial.svc_provider_services.map(function (x) { return Object.assign({}, x); }) : []);
   const [areas, setAreas] = useState((initial && initial.svc_provider_areas && initial.svc_provider_areas.length) ? initial.svc_provider_areas.map(function (x) { return Object.assign({}, x); }) : [{ city: 'Abuja', state: 'FCT', radius_km: 25, lat: '', lng: '' }]);
+  const [routes, setRoutes] = useState((initial && initial.svc_provider_routes) ? initial.svc_provider_routes.map(function (x) { return Object.assign({}, x); }) : []);
   const [vehicles, setVehicles] = useState((initial && initial.svc_provider_vehicles) ? initial.svc_provider_vehicles.map(function (x) { return Object.assign({}, x); }) : []);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
   function submit(e) {
     e.preventDefault(); setBusy(true); setMsg(null);
-    Promise.resolve(onSubmit(Object.assign({}, f, { category: category, services: services, areas: areas, vehicles: vehicles })))
+    Promise.resolve(onSubmit(Object.assign({}, f, { category: category, services: services, areas: areas, vehicles: vehicles, routes: routes })))
       .catch(function (x) { setMsg({ err: true, text: x.message }); window.scrollTo({ top: 0, behavior: 'smooth' }); }).finally(function () { setBusy(false); });
   }
   return (
@@ -93,11 +95,21 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
             <div key={s.code} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
               <label style={{ fontWeight: 700, fontSize: '0.86rem' }}><input type="checkbox" checked={on} onChange={function () { toggleSvc(s.code); }} /> {s.name}</label>
               {on && (
+                <>
                 <div style={{ ...S.grid(150), marginTop: 6 }}>
                   <Field label="Starting price (₦)"><input style={S.input} type="number" min="0" value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
                   <Field label={unitLabel}><input style={S.input} type="number" min="0" value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
                   <label style={{ fontSize: '0.8rem', paddingTop: 28 }}><input type="checkbox" checked={!!row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'quote_only', e.target.checked); }} /> Quotation only</label>
                 </div>
+                {category === 'moving' && !row.quote_only && (
+                  <div style={{ ...S.grid(150), marginTop: 4 }}>
+                    {[['electronics', 'Fridge / electronics extra (₦)'], ['stairs', 'Stairs / no lift extra (₦)'], ['heavy', 'Heavy items extra (₦)']].map(function (x) {
+                      return <Field key={x[0]} label={x[1]}><input style={S.input} type="number" min="0" value={(row.extras || {})[x[0]] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [x[0]]: e.target.value })); }} /></Field>;
+                    })}
+                  </div>
+                )}
+                {!row.quote_only && <Advice category={category} sub={s.code} city={f.base_city} />}
+              </>
               )}
             </div>
           );
@@ -150,6 +162,28 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
         </div>
       )}
 
+      {category === 'moving' && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Your price for specific routes</h3>
+          <div style={S.muted}>Optional. Set your own price for a route, for example Kuje to Lugbe ₦14,000 and Kuje to Guzape ₦21,000. When a customer's pickup and destination match, this price is used instead of the per-km price. Use the area names customers will see (Kuje, Lugbe, Guzape…).</div>
+          {routes.map(function (r, i) {
+            return (
+              <div key={i} style={{ borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
+                <div style={S.grid(150)}>
+                  <Field label="From (pickup area)"><input style={S.input} value={r.from_area || ''} onChange={function (e) { upd(routes, setRoutes, i, 'from_area', e.target.value); }} placeholder="Kuje" /></Field>
+                  <Field label="To (destination area)"><input style={S.input} value={r.to_area || ''} onChange={function (e) { upd(routes, setRoutes, i, 'to_area', e.target.value); }} placeholder="Lugbe" /></Field>
+                  <Field label="Vehicle (optional)"><select style={S.input} value={r.vehicle_type || ''} onChange={function (e) { upd(routes, setRoutes, i, 'vehicle_type', e.target.value); }}><option value="">Any of my vehicles</option>{catalog.vehicle_types.map(function (v) { return <option key={v.code} value={v.code}>{v.name}</option>; })}</select></Field>
+                  <Field label="Your price (₦)"><input style={S.input} type="number" min="1" value={r.price || ''} onChange={function (e) { upd(routes, setRoutes, i, 'price', e.target.value); }} /></Field>
+                </div>
+                <Advice category="moving" sub={(services[0] || {}).subcategory_code || ''} city={f.base_city} from={r.from_area} to={r.to_area} vehicle={r.vehicle_type} />
+                <button type="button" style={{ ...S.btnGhost, marginTop: 6 }} onClick={function () { setRoutes(routes.filter(function (_, j) { return j !== i; })); }}>Remove route</button>
+              </div>
+            );
+          })}
+          <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setRoutes(routes.concat([{ from_area: '', to_area: '', vehicle_type: '', price: '' }])); }}>+ Add a route price</button>
+        </div>
+      )}
+
       {category === 'fumigation' && (
         <div style={S.card}>
           <h3 style={S.h3}>Safety information (required)</h3>
@@ -175,9 +209,10 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   );
 }
 
-function Register({ catalog, banks, required, taken, onDone, onCancel, commission }) {
+function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, commission }) {
   const open = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return taken.indexOf(c) === -1; });
-  const [category, setCategory] = useState(open[0]);
+  const [category, setCategory] = useState(open.indexOf(wanted) !== -1 ? wanted : open[0]);
+  const [alsoFum, setAlsoFum] = useState(false);
   const [step, setStep] = useState('form');
   const [created, setCreated] = useState(null);
   const [docs, setDocs] = useState({});
@@ -188,7 +223,7 @@ function Register({ catalog, banks, required, taken, onDone, onCancel, commissio
     return api('/providers/register', 'POST', Object.assign({}, body, { documents: documents })).then(function (r) { setCreated(r); setStep('done'); });
   }
   if (step === 'done') {
-    return <div style={S.card}><h3 style={S.h3}>Registration received ✅</h3><p style={S.muted}>{created.status === 'under_review' ? 'GetHome is now reviewing your documents. You will be notified when you are verified.' : 'Open your dashboard and upload the remaining required documents so we can review you.'}</p><button style={S.btn} onClick={onDone}>Go to my dashboard</button></div>;
+    return <div style={S.card}><h3 style={S.h3}>Registration received ✅</h3><p style={S.muted}>{created.status === 'under_review' ? 'GetHome is now reviewing your documents. You will be notified when you are verified.' : 'Open your dashboard and upload the remaining required documents so we can review you.'}</p>{alsoFum && category === 'cleaning' && open.indexOf('fumigation') !== -1 && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 10, marginBottom: 10, fontSize: '0.84rem', color: '#78350f' }}>You said you also offer fumigation. Fumigation needs your safety procedures, approved products and a valid permit, so we ask for those next. It is the same account.<div style={{ marginTop: 8 }}><button style={S.btn} onClick={function () { setCategory('fumigation'); setAlsoFum(false); setDocs({}); setCreated(null); setStep('form'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Continue: add fumigation details</button></div></div>}<button style={S.btn} onClick={onDone}>Go to my dashboard</button></div>;
   }
   return (
     <div>
@@ -200,6 +235,9 @@ function Register({ catalog, banks, required, taken, onDone, onCancel, commissio
             {open.map(function (c) { return <button type="button" key={c} style={{ ...S.btnGhost, borderColor: c === category ? DARK : '#e2e8f0', background: c === category ? '#f0fdf4' : '#fff' }} onClick={function () { setCategory(c); }}>{CAT[c].icon} {CAT[c].name}</button>; })}
           </div>
         </Field>
+        {category === 'cleaning' && open.indexOf('fumigation') !== -1 && (
+          <label style={{ display: 'block', marginTop: 10, fontSize: '0.86rem', fontWeight: 600 }}><input type="checkbox" checked={alsoFum} onChange={function (e) { setAlsoFum(e.target.checked); }} /> I also offer fumigation services (pest control)</label>
+        )}
         {onCancel && <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={onCancel}>Cancel</button>}
       </div>
       <div style={S.card}>
@@ -490,7 +528,7 @@ function ServicesTab({ p, catalog, banks, commission, onSaved }) {
       </div>
       <h3 style={S.h3}>Services, prices, areas {p.category_id === 'moving' ? 'and vehicles' : ''}</h3>
       <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save changes"
-        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { services: b.services, areas: b.areas, vehicles: b.vehicles, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, equipment: b.equipment, safety_procedures: b.safety_procedures, approved_products: b.approved_products, prep_instructions: b.prep_instructions }).then(function () { setMsg({ text: 'Saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { services: b.services, areas: b.areas, vehicles: b.vehicles, routes: b.routes, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, equipment: b.equipment, safety_procedures: b.safety_procedures, approved_products: b.approved_products, prep_instructions: b.prep_instructions }).then(function () { setMsg({ text: 'Saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
     </div>
   );
 }
@@ -524,6 +562,30 @@ function ProfileTab({ p, catalog, banks, required, commission, onSaved }) {
       <h3 style={S.h3}>Profile and bank account</h3>
       <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save profile"
         onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { full_name: b.full_name, business_name: b.business_name, phone: b.phone, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, experience: b.experience, references_text: b.references_text, equipment: b.equipment, bank_name: b.bank_name, bank_code: b.bank_code, account_number: b.account_number, account_name: b.account_name }).then(function () { setMsg({ text: 'Profile saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+    </div>
+  );
+}
+
+// Shows what other verified providers charge (only when at least 3 compare, and only min / typical / max).
+function Advice({ category, sub, city, from, to, vehicle }) {
+  const [a, setA] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const isRoute = from !== undefined;
+  function load() {
+    setBusy(true);
+    const q = '?category=' + category + '&subcategory_code=' + encodeURIComponent(sub || '') + '&city=' + encodeURIComponent(city || '') + (isRoute ? '&from=' + encodeURIComponent(from || '') + '&to=' + encodeURIComponent(to || '') + '&vehicle_type=' + encodeURIComponent(vehicle || '') : '');
+    api('/rate-advice' + q).then(setA).catch(function () { setA({ error: true }); }).finally(function () { setBusy(false); });
+  }
+  const line = function (label, st) { return st ? <div>{label}: typical <strong>{naira(st.typical)}</strong> (range {naira(st.min)} to {naira(st.max)}, {st.count} providers)</div> : null; };
+  return (
+    <div style={{ fontSize: '0.76rem', marginTop: 4 }}>
+      <button type="button" style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.72rem' }} disabled={busy || (isRoute && (!from || !to))} onClick={load}>{busy ? '…' : '💡 What do others charge?'}</button>
+      {a && (
+        <div style={{ marginTop: 4, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: 8, color: '#78350f' }}>
+          {a.error ? 'Could not load advice.' : isRoute ? (a.route ? line('Other movers on this route', a.route) : 'Not enough providers have priced this route yet to show a guide.')
+            : (a.base || a.unit) ? <div>{line('Starting price', a.base)}{line(category === 'moving' ? 'Price per km' : 'Price per room', a.unit)}</div> : 'Not enough providers in your area yet to show a guide.'}
+        </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
 import NotificationBell from './NotificationBell';
+import PriceOptions, { optKey } from './PriceOptions';
 
 // GetHome Services - customer side. Uses the customer's existing GetHome login.
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
@@ -11,8 +12,15 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
   const [view, setView] = useState('home');          // home | book | bookings | detail | provider
   const [category, setCategory] = useState(null);
   const [openId, setOpenId] = useState(null);
+  const [regCat, setRegCat] = useState(null);
   const catalog = useLoad(function () { return api('/catalog'); }, []);
 
+  // Footer links "Register as a mover / cleaner" land here with the service already chosen.
+  useEffect(function () {
+    let want = null;
+    try { want = window.sessionStorage.getItem('gh_svc_register'); window.sessionStorage.removeItem('gh_svc_register'); } catch (e) { /* storage blocked */ }
+    if (want) { setRegCat(want); setView('provider'); }
+  }, []);
   // Returning from the payment page: ?services_payment=<bookingId>
   useEffect(function () {
     const id = new URLSearchParams(window.location.search).get('services_payment');
@@ -81,7 +89,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       ))}
       {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
-      {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} />)}
+      {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} startCategory={regCat} />)}
     </div>
   );
 }
@@ -90,25 +98,42 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 function BookingForm({ user, category, catalog, onBack, onDone }) {
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
   const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
-  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '' });
+  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
   const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
   const [loc, setLoc] = useState({ lat: null, lng: null, dest_lat: null, dest_lng: null });
   const [photos, setPhotos] = useState([]);
   const [est, setEst] = useState(null);
+  const [opts, setOpts] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [pickOpt, setPickOpt] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const setDet = function (k, v) { setD(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const payload = function () { return Object.assign({ category: category, details: d }, f, loc, { photo_paths: photos }); };
+  // Prices were worked out for the answers above, so any change means they must be re-checked.
+  useEffect(function () { setOpts(null); setPick(null); setPickOpt(null); }, [JSON.stringify(f), JSON.stringify(d), JSON.stringify(loc)]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
 
   function estimate() {
     setMsg(null); setEst(null);
     api('/estimate', 'POST', payload()).then(setEst).catch(function (e) { setMsg({ err: true, text: e.message }); });
   }
+  function compare() {
+    setBusy(true); setMsg(null);
+    api('/options', 'POST', payload()).then(function (r) {
+      setOpts(r);
+      const best = r.options.find(function (o) { return o.best; }) || r.options[0];
+      if (best) { setPick(optKey(best)); setPickOpt(best); }
+    }).catch(function (x) { setMsg({ err: true, text: x.message }); }).finally(function () { setBusy(false); });
+  }
   function submit(e) {
-    e.preventDefault(); setBusy(true); setMsg(null);
-    api('/bookings', 'POST', payload()).then(function (r) { onDone(r.booking.id); })
+    e.preventDefault();
+    if (f.pricing_mode === 'instant' && !opts) { compare(); return; }
+    setBusy(true); setMsg(null);
+    const body = payload();
+    if (f.pricing_mode === 'instant' && pickOpt) { body.provider_id = pickOpt.provider_id; body.vehicle_id = pickOpt.vehicle_id; }
+    api('/bookings', 'POST', body).then(function (r) { onDone(r.booking.id); })
       .catch(function (x) { setMsg({ err: true, text: x.message }); }).finally(function () { setBusy(false); });
   }
   const sel = function (k, opts, onCh, val) {
@@ -134,7 +159,7 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
         <Field label="State"><input style={S.input} value={f.state} onChange={function (e) { set('state', e.target.value); }} /></Field>
       </div>
       <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }}
-        onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: r.state || p.state }); }); }} />
+        onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: r.state || p.state, pickup_area: r.area || p.pickup_area }); }); }} />
       <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Check the address and add the house number or flat. It is only shared with the provider after you pay.">
         <input style={S.input} required value={f.address} onChange={function (e) { set('address', e.target.value); }} placeholder="House number, street, area" />
       </Field>
@@ -147,7 +172,7 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
       {category === 'moving' && (
         <div>
           <MapPicker label="Destination (search or tap the map)" value={{ lat: loc.dest_lat, lng: loc.dest_lng }} height={220}
-            onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { dest_lat: r.lat, dest_lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { dest_address: r.address || p.dest_address }); }); }} />
+            onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { dest_lat: r.lat, dest_lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { dest_address: r.address || p.dest_address, dest_area: r.area || p.dest_area }); }); }} />
           <Field label="Destination address"><input style={S.input} required value={f.dest_address} onChange={function (e) { set('dest_address', e.target.value); }} placeholder="Where are we moving to?" /></Field>
           <Field label="Distance in km" hint="Calculated from the two pins when both are set. You can type it if you know it.">
             <input style={S.input} type="number" min="0" step="0.1" value={f.distance_km} onChange={function (e) { set('distance_km', e.target.value); }} placeholder="e.g. 12" />
@@ -175,7 +200,7 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
           <Field label="Items to be moved"><textarea style={{ ...S.input, minHeight: 64 }} value={d.items || ''} onChange={function (e) { setDet('items', e.target.value); }} placeholder="Sofas, beds, wardrobes, boxes…" /></Field>
           <Field label="Furniture and appliances (sizes help us pick the right truck)"><textarea style={{ ...S.input, minHeight: 64 }} value={d.furniture || ''} onChange={function (e) { setDet('furniture', e.target.value); }} placeholder="2-door fridge, 32-inch TV, king size bed…" /></Field>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8, fontSize: '0.84rem' }}>
-            {[['packing_help', 'I need packing assistance'], ['loading_help', 'I need loading and unloading help'], ['heavy_items', 'Heavy items (generator, safe, piano)']].map(function (x) {
+            {[['packing_help', 'I need packing assistance'], ['loading_help', 'I need loading and unloading help'], ['heavy_items', 'Heavy items (generator, safe, piano)'], ['electronics', 'Fridge, freezer, TV or other electronics'], ['stairs', 'Stairs or no lift at either end']].map(function (x) {
               return <label key={x[0]}><input type="checkbox" checked={!!d[x[0]]} onChange={function (e) { setDet(x[0], e.target.checked); }} /> {x[1]}</label>;
             })}
           </div>
@@ -203,7 +228,19 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
       </div>
       {est && est.recommended_vehicle && <div style={S.muted}>Suggested vehicle: {est.recommended_vehicle.replace('_', ' ')}. {est.distance_source === 'entered' ? 'Distance entered by you.' : est.distance_source === 'coordinates' ? 'Distance estimated from locations.' : ''}</div>}
       <Msg m={msg} />
-      <button style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14, fontSize: '0.95rem' }} disabled={busy}>{busy ? 'Finding providers…' : 'Find a provider'}</button>
+      {f.pricing_mode === 'instant' && opts && (
+        <div style={{ marginTop: 14 }}>
+          <h3 style={S.h3}>Choose your provider</h3>
+          <PriceOptions data={opts} value={pick} onChange={function (k, o) { setPick(k); setPickOpt(o); }} />
+        </div>
+      )}
+      {f.pricing_mode === 'instant' && opts && !opts.options.length ? (
+        <button type="button" style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14 }} onClick={function () { set('pricing_mode', 'quote'); }}>Request quotations instead</button>
+      ) : (
+        <button style={{ ...S.btn, marginTop: 12, width: '100%', padding: 14, fontSize: '0.95rem' }} disabled={busy}>
+          {busy ? 'Please wait…' : f.pricing_mode === 'quote' ? 'Request quotations' : !opts ? 'See providers and prices' : 'Book ' + (pickOpt ? pickOpt.name + ' · ' + naira(pickOpt.total) : '')}
+        </button>
+      )}
     </form>
   );
 }
@@ -305,6 +342,10 @@ function BookingDetail({ id, onBack }) {
                 })}
               </div>
             </div>
+          ) : b.open_offers > 0 && b.preferred_provider_id ? (
+            <div><h3 style={S.h3}>Waiting for your chosen provider</h3><p style={S.muted}>We asked the provider you picked. You will be notified as soon as they reply. If they cannot do it, you can pick another provider.</p></div>
+          ) : b.preferred_provider_id ? (
+            <ChooseAgain id={b.id} onDone={reload} />
           ) : b.open_offers > 0 ? (
             <div><h3 style={S.h3}>Finding your provider…</h3><p style={S.muted}>{b.open_offers} verified provider{b.open_offers > 1 ? 's have' : ' has'} been asked within {b.search_radius_km} km. The first to accept gets the job. We widen the search automatically if nobody replies.</p></div>
           ) : (
@@ -502,6 +543,42 @@ export function Messages({ id }) {
         <button style={S.btn} onClick={send}>Send</button>
       </div>
       {err && <div style={{ color: '#b91c1c', fontSize: '0.76rem' }}>{err}</div>}
+    </div>
+  );
+}
+
+// The provider the customer chose could not do the job: compare the others and pick again. Nothing is auto-assigned.
+function ChooseAgain({ id, onDone }) {
+  const [data, setData] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [pickOpt, setPickOpt] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(function () {
+    api('/bookings/' + id + '/options').then(function (r) {
+      setData(r);
+      const best = r.options.find(function (o) { return o.best; }) || r.options[0];
+      if (best) { setPick(optKey(best)); setPickOpt(best); }
+    }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }, [id]);
+  function send() {
+    setBusy(true); setMsg(null);
+    api('/bookings/' + id + '/choose', 'POST', { provider_id: pickOpt.provider_id, vehicle_id: pickOpt.vehicle_id })
+      .then(function () { setMsg({ text: 'Sent. We will tell you when they reply.' }); return onDone(); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  return (
+    <div>
+      <h3 style={S.h3}>Please choose another provider</h3>
+      <p style={S.muted}>Your first choice could not take the job. These providers can, each at their own price.</p>
+      <PriceOptions data={data} value={pick} onChange={function (k, o) { setPick(k); setPickOpt(o); }} />
+      <Msg m={msg} />
+      {data && data.options.length > 0 && <button style={{ ...S.btn, width: '100%', marginTop: 8 }} disabled={busy || !pickOpt} onClick={send}>{busy ? 'Sending…' : 'Send to ' + (pickOpt ? pickOpt.name + ' · ' + naira(pickOpt.total) : '')}</button>}
+      {data && !data.options.length && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button style={S.btnDark} disabled={busy} onClick={function () { api('/bookings/' + id + '/retry', 'POST', { pricing_mode: 'quote' }).then(onDone).catch(function (e) { setMsg({ err: true, text: e.message }); }); }}>Request quotations instead</button>
+        </div>
+      )}
     </div>
   );
 }
