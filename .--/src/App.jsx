@@ -5584,7 +5584,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   const [bankDetails, setBankDetails]                   = useState({ bank_name: '', account_number: '', account_name: '', bank_code: '' });
   const [loanLink, setLoanLink]                         = useState('https://creditdirect.ng/?ref=09077246534');
   const [paymentWhatsapp, setPaymentWhatsapp]           = useState('+234 913 064 9368');
-  const [socialLinks, setSocialLinks]                   = useState({ instagram: '', facebook: '', tiktok: '' });
+  const [socialLinks, setSocialLinks]                   = useState({ instagram: '', facebook: '', tiktok: '', twitter: '' });
   const [settingsMsg, setSettingsMsg]                   = useState('');
   const [settingsSaving, setSettingsSaving]             = useState(false);
   const [promoEnabled, setPromoEnabled]                 = useState(false);
@@ -5668,7 +5668,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         if (data.bank_details) setBankDetails(data.bank_details);
         if (data.loan_link) setLoanLink(data.loan_link);
         if (data.payment_whatsapp) setPaymentWhatsapp(data.payment_whatsapp);
-        setSocialLinks({ instagram: data.social_instagram || DEFAULT_SOCIAL.instagram, facebook: data.social_facebook || DEFAULT_SOCIAL.facebook, tiktok: data.social_tiktok || '' });
+        setSocialLinks({ instagram: data.social_instagram || DEFAULT_SOCIAL.instagram, facebook: data.social_facebook || DEFAULT_SOCIAL.facebook, tiktok: data.social_tiktok || '', twitter: data.social_twitter || '' });
         if (data.promo_enabled) setPromoEnabled(data.promo_enabled === 'true');
         if (data.promo_details) setPromoDetails(data.promo_details);
         if (data.featured_listing_fee) setFeaturedFeeInput(data.featured_listing_fee);
@@ -10472,8 +10472,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 {isSuperAdmin && (
                 <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
                   <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>Social Media Links</h3>
-                  <p style={{ margin: '0 0 12px 0', color: '#64748b', fontSize: '0.78rem' }}>These open from the Instagram, Facebook and TikTok buttons at the bottom of the website. Paste the full page link. Leave TikTok empty to hide its button.</p>
-                  {[['instagram', 'Instagram', 'https://www.instagram.com/yourpage'], ['facebook', 'Facebook', 'https://www.facebook.com/yourpage'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@yourpage']].map(function(x) {
+                  <p style={{ margin: '0 0 12px 0', color: '#64748b', fontSize: '0.78rem' }}>These open from the Instagram, Facebook, TikTok and Twitter (X) buttons at the bottom of the website. Paste the full page link. Leave TikTok or Twitter empty to hide its button.</p>
+                  {[['instagram', 'Instagram', 'https://www.instagram.com/yourpage'], ['facebook', 'Facebook', 'https://www.facebook.com/yourpage'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@yourpage'], ['twitter', 'Twitter (X)', 'https://x.com/yourpage']].map(function(x) {
                     return (
                       <div key={x[0]} style={{ marginBottom: '10px' }}>
                         <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '700', color: '#374151', marginBottom: '4px' }}>{x[1]}</label>
@@ -10486,10 +10486,10 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                   <button onClick={async function() {
                     try {
                       var token = localStorage.getItem('gh_token');
-                      var clean = { instagram: cleanSocialUrl(socialLinks.instagram), facebook: cleanSocialUrl(socialLinks.facebook), tiktok: cleanSocialUrl(socialLinks.tiktok) };
-                      var bad = ['instagram', 'facebook', 'tiktok'].filter(function(k) { return socialLinks[k].trim() && !clean[k]; });
+                      var clean = { instagram: cleanSocialUrl(socialLinks.instagram), facebook: cleanSocialUrl(socialLinks.facebook), tiktok: cleanSocialUrl(socialLinks.tiktok), twitter: cleanSocialUrl(socialLinks.twitter) };
+                      var bad = ['instagram', 'facebook', 'tiktok', 'twitter'].filter(function(k) { return socialLinks[k].trim() && !clean[k]; });
                       if (bad.length) throw new Error('That is not a valid link: ' + bad.join(', '));
-                      for (var k of ['instagram', 'facebook', 'tiktok']) {
+                      for (var k of ['instagram', 'facebook', 'tiktok', 'twitter']) {
                         var res = await fetch(API_URL + '/api/admin/settings', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -18940,7 +18940,8 @@ function AppContent() {
                   { label: 'WhatsApp', href: 'https://wa.me/' + formatWhatsAppNumber(globalSettings?.payment_whatsapp), bg: '#25D366' },
                   { label: 'Instagram', href: cleanSocialUrl(globalSettings?.social_instagram) || DEFAULT_SOCIAL.instagram, bg: '#E1306C' },
                   { label: 'Facebook', href: cleanSocialUrl(globalSettings?.social_facebook) || DEFAULT_SOCIAL.facebook, bg: '#1877F2' },
-                  { label: 'TikTok', href: cleanSocialUrl(globalSettings?.social_tiktok), bg: '#000000' }
+                  { label: 'TikTok', href: cleanSocialUrl(globalSettings?.social_tiktok), bg: '#000000' },
+                  { label: 'Twitter', href: cleanSocialUrl(globalSettings?.social_twitter), bg: '#1DA1F2' }
                 ].filter(function(s){ return !!s.href; }).map(function(s){ return <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" className="gh-social-btn" style={{ display: 'inline-block', padding: '5px 13px', borderRadius: '8px', backgroundColor: s.bg, color: '#fff', fontSize: '0.72rem', fontWeight: '700', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>{s.label}</a>; })}
               </div>
             </div>
