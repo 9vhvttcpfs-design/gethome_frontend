@@ -111,14 +111,6 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
                 </div>
               );
             })}
-            {isProvider === false && (
-              <div style={{ ...S.card, marginBottom: 0, display: 'flex', flexDirection: 'column', borderColor: GOLD + '88' }}>
-                <div style={{ fontSize: '2rem' }}>🤝</div>
-                <h3 style={{ ...S.h3, fontSize: '1.05rem', marginTop: 6 }}>Become a provider</h3>
-                <p style={{ ...S.muted, flex: 1 }}>Earn with your truck, cleaning or fumigation business. Register once for relocation, cleaning and fumigation.</p>
-                <button style={S.btn} onClick={function () { setView('provider'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Become a provider</button>
-              </div>
-            )}
           </div>
           {catalog.data && catalog.data.pilot_cities && catalog.data.pilot_cities.length > 0 && (
             <p style={{ ...S.muted, marginTop: 12 }}>Now available in: <strong>{catalog.data.pilot_cities.map(function (c) { return c.charAt(0).toUpperCase() + c.slice(1); }).join(', ')}</strong>. More cities soon.</p>
@@ -140,6 +132,13 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
       {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} startCategory={regCat} />)}
+
+      {isProvider === false && view !== 'provider' && (
+        <div style={{ textAlign: 'right', marginTop: 18 }}>
+          <button type="button" onClick={function () { setView('provider'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            style={{ background: 'none', border: 'none', padding: 0, color: DARK, fontSize: '0.76rem', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Become a service provider</button>
+        </div>
+      )}
 
     </div>
   );

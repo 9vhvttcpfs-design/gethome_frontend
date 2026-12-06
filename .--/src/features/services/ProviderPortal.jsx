@@ -310,7 +310,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
   return (
     <div>
       <div style={{ ...S.card, borderColor: GOLD + '99' }}>
-        <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>Become a GetHome Services provider</h3>
+        <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>Become a service provider</h3>
         <p style={S.muted}>Earn from customers near you. You use your existing GetHome account. GetHome verifies every provider before they receive bookings, and keeps {commission}% of each completed job (you receive {100 - commission}%).</p>
         <Field label="What do you provide?">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
