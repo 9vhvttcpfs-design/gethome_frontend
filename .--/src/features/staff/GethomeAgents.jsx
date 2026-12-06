@@ -122,6 +122,9 @@ export default function GethomeAgents() {
                 <button style={btnGhost} onClick={function () { toggle(a); }}>{a.status === 'approved' ? 'Suspend' : 'Reactivate'}</button>
               </div>
             </div>
+            <div style={{ marginTop: 8, fontSize: '0.78rem', color: a.account_number ? '#166534' : '#b45309', fontWeight: 600 }}>
+              {a.account_number ? '🏦 ' + a.bank_name + ' · ' + a.account_number + ' · ' + a.account_name : 'No account details yet. The agent adds them in their portal under bank details.'}
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8, marginTop: 10 }}>
               {[['Listings', a.listings], ['Sold', a.sold_count], ['Agent earned', naira(a.earned)], ['Paid out', naira(a.paid)], ['Owed to agent', naira(a.owed)], ['GetHome share', naira(a.gethome_share)]].map(function (s) {
                 return <div key={s[0]} style={{ background: '#f4f5f7', borderRadius: 10, padding: 8 }}><div style={{ fontWeight: 800, color: s[0] === 'Owed to agent' && a.owed > 0 ? '#b45309' : NAVY }}>{s[1]}</div><div style={{ fontSize: '0.7rem', color: '#64748b' }}>{s[0]}</div></div>;

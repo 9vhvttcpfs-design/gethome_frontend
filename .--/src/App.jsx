@@ -7300,8 +7300,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '3px 16px', marginBottom: '10px', fontSize: '0.76rem' }}>
                             <p style={{ margin: 0, color: '#374151' }}>Sale Price: <strong style={{ color: '#0a2240' }}>{fmtNGN(tx.sale_price || tx.price)}</strong></p>
                             <p style={{ margin: 0, color: '#374151' }}>Agent: <strong>{tx.agent_name || tx.agent?.full_name || tx.full_name || '—'}</strong>{isStaffTx && <span style={{ marginLeft: 6, fontSize: '0.62rem', backgroundColor: '#e0f2fe', color: '#075985', padding: '1px 7px', borderRadius: 10, fontWeight: 800 }}>GETHOME AGENT</span>}</p>
-                            <p style={{ margin: 0, color: '#374151' }}>Email: <span style={{ color: '#64748b' }}>{tx.agent_email || tx.email || '—'}</span></p>
-                            <p style={{ margin: 0, color: '#374151' }}>Bank: <span style={{ color: '#64748b' }}>{tx.bank_name || '—'} · {tx.account_number || '—'}</span></p>
+                            <p style={{ margin: 0, color: '#374151' }}>Email: <span style={{ color: '#64748b' }}>{tx.agent_email || tx.agent?.email || tx.email || '—'}</span></p>
+                            <p style={{ margin: 0, color: '#374151' }}>Bank: <span style={{ color: '#64748b' }}>{tx.bank_name || tx.agent?.bank_name || '—'} · {tx.account_number || tx.agent?.account_number || '—'}{(tx.account_name || tx.agent?.account_name) ? ' · ' + (tx.account_name || tx.agent?.account_name) : ''}</span></p>
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
                             <div>
