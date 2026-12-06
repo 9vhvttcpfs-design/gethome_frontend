@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo, Field } from './shared';
 import LocationFields from './LocationFields';
 import { canonicalState, STATE_CENTERS, countryOfState } from './nigeria';
@@ -57,7 +57,7 @@ export function RadarView({ providers, radius, scanning, size, label, category }
 }
 
 // Loads real nearby providers for a point and shows them on the radar, with a list underneath.
-export function NearbyRadar({ category, lat, lng, title, refreshMs }) {
+export function NearbyRadar({ category, lat, lng, title, refreshMs, onPick }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [scanning, setScanning] = useState(true);
@@ -83,8 +83,13 @@ export function NearbyRadar({ category, lat, lng, title, refreshMs }) {
       {data && !scanning && data.count === 0 && <p style={{ ...S.muted, textAlign: 'center', marginTop: 10 }}>No {word}s are online near this spot right now. You can still book. We will keep looking and widen the search, or you can request quotations.</p>}
       {data && data.count > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 }}>
+          {onPick && <div style={{ width: '100%', textAlign: 'center', ...S.muted }}>Tap a provider to see their price and book them.</div>}
           {data.providers.slice(0, 8).map(function (p, i) {
-            return <span key={i} style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '5px 12px', fontSize: '0.76rem', color: DARK, fontWeight: 700 }}>{p.name} · {p.distance_km} km · {p.rating_count ? '★ ' + Number(p.rating_avg).toFixed(1) : 'New'}</span>;
+            const label = p.name + ' · ' + p.distance_km + ' km · ' + (p.rating_count ? '★ ' + Number(p.rating_avg).toFixed(1) : 'New');
+            const chip = { background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '5px 12px', fontSize: '0.76rem', color: DARK, fontWeight: 700, fontFamily: 'inherit' };
+            return onPick && p.id
+              ? <button type="button" key={i} onClick={function () { onPick(p); }} style={{ ...chip, cursor: 'pointer', borderColor: GREEN }} title="See this provider's price">{label} ›</button>
+              : <span key={i} style={chip}>{label}</span>;
           })}
         </div>
       )}
@@ -102,13 +107,14 @@ export default function RadarFinder({ onBook, first }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const geo = useGeo();
+  const asked = useRef(false);
 
   // Fill in the city, state and address for a point, so the booking form is ready. Failing to look it up is fine.
   function describe(lat, lng) {
     return api('/reverse?lat=' + lat + '&lng=' + lng).then(function (r) { return { lat: lat, lng: lng, city: r.city || '', state: canonicalState(r.state) || r.state || '', address: r.label || '' }; })
       .catch(function () { return { lat: lat, lng: lng, city: '', state: '', address: '' }; });
   }
-  function useMyLocation() {
+  function locateMe() {
     setErr('');
     geo.get(function (lat, lng) { setBusy(true); describe(lat, lng).then(setPos).finally(function () { setBusy(false); }); });
   }
@@ -131,6 +137,16 @@ export default function RadarFinder({ onBook, first }) {
       }).catch(function (e) { setErr(e.message); setBusy(false); });
     })(0);
   }
+  // Ask for location as soon as the page opens, so the phone shows its "Allow GetHome to access your location" prompt and the scan can finish.
+  useEffect(function () {
+    if (asked.current) return;
+    asked.current = true;
+    if (!navigator.geolocation) return;
+    function go() { locateMe(); }
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (r) { if (r.state !== 'denied') go(); }).catch(go);
+    } else go();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const here = pos ? [pos.city, pos.state === 'FCT' ? 'FCT' : pos.state].filter(Boolean).join(', ') : '';
   return (
     <div style={{ ...S.card, marginTop: first ? 0 : 14, borderColor: GREEN + '88' }}>
@@ -144,7 +160,7 @@ export default function RadarFinder({ onBook, first }) {
         <div style={{ textAlign: 'center', padding: '8px 0' }}>
           <RadarView category={category} providers={[]} radius={20} scanning={busy} label="Tell us where you are" />
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 }}>
-            <button style={S.btn} disabled={geo.busy || busy} onClick={useMyLocation}>{geo.busy ? 'Locating you…' : '📡 Use my current location'}</button>
+            <button style={S.btn} disabled={geo.busy || busy} onClick={locateMe}>{geo.busy ? 'Locating you…' : '📡 Use my current location'}</button>
             <button style={S.btnGhost} onClick={function () { setShowManual(function (v) { return !v; }); }}>✍️ Enter location myself</button>
           </div>
           {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{geo.err} <strong>You can type your location below instead.</strong></div>}
@@ -166,7 +182,7 @@ export default function RadarFinder({ onBook, first }) {
             <span>📍 <strong>{here || 'Your location'}</strong>{pos.address ? <span style={{ color: '#64748b' }}> · {pos.address.length > 60 ? pos.address.slice(0, 60) + '…' : pos.address}</span> : null}</span>
             <button style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.74rem' }} onClick={function () { setPos(null); setErr(''); }}>Change</button>
           </div>
-          <NearbyRadar category={category} lat={pos.lat} lng={pos.lng} refreshMs={20000} />
+          <NearbyRadar category={category} lat={pos.lat} lng={pos.lng} refreshMs={20000} onPick={function (p) { onBook(category, pos, p); }} />
           <div style={{ textAlign: 'center', marginTop: 14 }}>
             <button style={{ ...S.btn, padding: '12px 22px' }} onClick={function () { onBook(category, pos); }}>See fees and book {CAT[category].name}</button>
             <div style={{ ...S.muted, marginTop: 6 }}>Your location is filled in for you. Add the date and details to see each provider's price.</div>

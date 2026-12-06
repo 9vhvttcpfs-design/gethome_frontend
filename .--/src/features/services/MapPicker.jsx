@@ -56,16 +56,18 @@ export default function MapPicker({ label, value, onPick, height, placeholder, c
   useEffect(function () {
     const start = value && value.lat !== null && value.lat !== undefined ? [value.lat, value.lng] : [9.0765, 7.3986];   // Abuja
     map.current = L.map(box.current, { scrollWheelZoom: false, zoomControl: true }).setView(start, value && value.lat ? 15 : 11);
-    // Keyless tiles: Esri World Street Map (same free service as the satellite view). If it ever fails to load, fall back to OpenStreetMap.
-    layers.current.street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Map &copy; Esri, HERE, Garmin, OpenStreetMap contributors' }).addTo(map.current);
+    // The original OpenStreetMap map. detectRetina loads the next zoom level's tiles on sharp (HD) screens so streets and names stay crisp.
+    // If OpenStreetMap ever refuses to load inside the app, switch to Esri's keyless street map.
+    const osm = { maxZoom: 19, maxNativeZoom: 19, detectRetina: true, crossOrigin: true, attribution: '&copy; OpenStreetMap contributors' };
+    layers.current.street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', osm).addTo(map.current);
     let fellBack = false;
     layers.current.street.on('tileerror', function () {
       if (fellBack || !map.current) return;
       fellBack = true;
       map.current.removeLayer(layers.current.street);
-      layers.current.street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map.current);
+      layers.current.street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, detectRetina: true, attribution: 'Map &copy; Esri, HERE, Garmin, OpenStreetMap contributors' }).addTo(map.current);
     });
-    layers.current.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
+    layers.current.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, detectRetina: true, attribution: 'Imagery &copy; Esri' });
     L.control.scale({ imperial: false }).addTo(map.current);
     if (value && value.lat !== null && value.lat !== undefined) place(value.lat, value.lng, 15);
     map.current.on('click', function (e) { resolve(e.latlng.lat, e.latlng.lng); });

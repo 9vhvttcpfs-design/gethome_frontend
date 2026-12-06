@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
@@ -12,6 +12,9 @@ import { canonicalState, stateKey, stateOfCity, STATE_CENTERS, countryOfState } 
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
 export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
   const [view, setView] = useState('home');          // home | book | bookings | detail | provider
+  // Each time the screen changes (Book now, a booking, provider dashboard...) start at the top of it, not wherever the page was scrolled.
+  const rootRef = useRef(null);
+  const firstView = useRef(true);
   const [category, setCategory] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [regCat, setRegCat] = useState(null);
@@ -68,8 +71,14 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
     );
   };
 
+  useEffect(function () {
+    if (firstView.current) { firstView.current = false; return; }
+    const el = rootRef.current;
+    if (el) { const top = el.getBoundingClientRect().top + window.pageYOffset - 70; window.scrollTo({ top: Math.max(0, top), behavior: 'auto' }); }
+  }, [view, openId, category]);
+
   return (
-    <div className="gs" style={{ fontFamily: "'Inter','Segoe UI',system-ui,sans-serif", maxWidth: 1000, margin: '0 auto' }}>
+    <div className="gs" ref={rootRef} style={{ fontFamily: "'Inter','Segoe UI',system-ui,sans-serif", maxWidth: 1000, margin: '0 auto' }}>
       <style>{STYLE_TAG}</style>
       <div style={{ background: 'linear-gradient(135deg,' + DARK + ',#1f7a45)', borderRadius: 18, padding: '22px 20px', color: '#fff', marginBottom: 16, position: 'relative', overflow: 'hidden' }}>
         <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: 1.5, color: GOLD }}>GETHOME SERVICES</div>
@@ -90,7 +99,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 
       {view === 'home' && (
         <div>
-          <RadarFinder first onBook={function (k, where) { setCategory(k); setPrefill(where || null); setView('book'); }} />
+          <RadarFinder first onBook={function (k, where, who) { setCategory(k); setPrefill(where ? Object.assign({}, where, who ? { provider_id: who.id, provider_name: who.name } : {}) : null); setView('book'); }} />
           <div style={{ ...S.grid(260), marginTop: 14 }}>
             {Object.keys(CAT).map(function (k) {
               return (
@@ -141,6 +150,47 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 // (or the booking is placed), so leaving the page and coming back never loses it.
 const draftKey = function (user, category) { return 'gh_svc_draft_' + ((user && user.id) || 'guest') + '_' + category; };
 function readDraft(key) { try { return JSON.parse(window.localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+// Time choices every hour from 6 AM to 8 PM, shown the way people say them.
+const TIME_SLOTS = (function () {
+  const out = [];
+  for (let h = 6; h <= 20; h++) {
+    const hh = String(h).padStart(2, '0');
+    out.push([hh + ':00', (h % 12 === 0 ? 12 : h % 12) + ':00 ' + (h < 12 ? 'AM' : 'PM') + (h < 12 ? ' (morning)' : h < 17 ? ' (afternoon)' : ' (evening)')]);
+  }
+  return out;
+})();
+// Pick a day with one tap: the next seven days as cards, or any later date from the calendar.
+function DayPicker({ label, value, min, onChange }) {
+  const [more, setMore] = useState(false);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(min + 'T12:00:00'); d.setDate(d.getDate() + i);
+    const iso = d.toISOString().slice(0, 10);
+    days.push({ iso: iso, top: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short' }), bottom: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) });
+  }
+  const inWeek = days.some(function (d) { return d.iso === value; });
+  const showCal = more || (value && !inWeek);
+  return (
+    <div>
+      <label style={S.label}>{label}</label>
+      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+        {days.map(function (d) {
+          const on = d.iso === value;
+          return <button type="button" key={d.iso} aria-pressed={on} onClick={function () { setMore(false); onChange(d.iso); }}
+            style={{ flex: '0 0 auto', minWidth: 78, padding: '8px 10px', borderRadius: 12, border: '1.5px solid ' + (on ? GREEN : '#cbd5e1'), background: on ? GREEN : '#fff', color: on ? '#fff' : '#0f172a', textAlign: 'center', fontFamily: 'inherit' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, opacity: on ? 0.95 : 0.7 }}>{d.top}</div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 800 }}>{d.bottom}</div>
+          </button>;
+        })}
+        <button type="button" aria-pressed={showCal} onClick={function () { setMore(true); }}
+          style={{ flex: '0 0 auto', minWidth: 78, padding: '8px 10px', borderRadius: 12, border: '1.5px dashed ' + (showCal ? GREEN : '#94a3b8'), background: showCal ? '#f0fdf4' : '#fff', color: '#0f172a', fontWeight: 700, fontSize: '0.8rem', fontFamily: 'inherit' }}>Another<br />date</button>
+      </div>
+      {showCal && <input style={{ ...S.input, marginTop: 8, maxWidth: 220 }} type="date" min={min} value={value} onChange={function (e) { onChange(e.target.value); }} />}
+      {value && <div style={{ ...S.muted, marginTop: 6 }}>Selected: <strong>{fmtDay(value)}</strong></div>}
+      {!value && <div style={{ ...S.muted, marginTop: 6 }}>Tap a day to choose it.</div>}
+    </div>
+  );
+}
 function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   const pre = prefill || {};
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
@@ -200,7 +250,10 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
     api('/options', 'POST', payload()).then(function (r) {
       setOpts(r);
       const best = r.options.find(function (o) { return o.best; }) || r.options[0];
-      if (best) { setPick(optKey(best)); setPickOpt(best); }
+      const wanted = pre.provider_id ? r.options.find(function (o) { return o.provider_id === pre.provider_id; }) : null;     // a provider tapped on the radar
+      if (pre.provider_id && !wanted && r.options.length) setMsg({ text: (pre.provider_name || 'That provider') + ' cannot take this job (date, service or area). Here are the providers who can.' });
+      const first = wanted || best;
+      if (first) { setPick(optKey(first)); setPickOpt(first); }
     }).catch(function (x) { setMsg({ err: true, text: x.message }); }).finally(function () { setBusy(false); });
   }
   function submit(e) {
@@ -220,6 +273,11 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
     <form onSubmit={submit} style={S.card}>
       <button type="button" style={{ ...S.btnGhost, marginBottom: 10 }} onClick={onBack}>← Back</button>
       <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>{CAT[category].icon} Book {CAT[category].name}</h3>
+      {pre.provider_id && pre.provider_name && (
+        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', fontSize: '0.84rem', marginBottom: 10 }}>
+          You chose <strong>{pre.provider_name}</strong>. Fill in the details, then tap <strong>See providers and prices</strong> to see their price. You can pick a different provider there.
+        </div>
+      )}
       {restored && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', margin: '6px 0 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: '0.8rem', color: '#166534' }}>
           <span>✔ We kept what you filled in earlier. It stays here until you clear it or place the booking.</span>
@@ -263,8 +321,10 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
       )}
 
       <div style={S.grid(200)}>
-        <Field label="Date"><input style={S.input} type="date" required min={today} value={f.scheduled_date} onChange={function (e) { set('scheduled_date', e.target.value); }} /></Field>
-        <Field label="Preferred time"><input style={S.input} type="time" value={f.scheduled_time} onChange={function (e) { set('scheduled_time', e.target.value); }} /></Field>
+        <div style={{ gridColumn: '1 / -1' }}><DayPicker label="When do you need it?" value={f.scheduled_date} min={today} onChange={function (v) { set('scheduled_date', v); }} /></div>
+        <Field label="Preferred time"><select style={S.input} value={f.scheduled_time} onChange={function (e) { set('scheduled_time', e.target.value); }}>
+          {TIME_SLOTS.map(function (t) { return <option key={t[0]} value={t[0]}>{t[1]}</option>; })}
+        </select></Field>
         <Field label="Property type">
           {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : category === 'fumigation' ? ['Flat / apartment', 'Duplex / house', 'Office', 'Hotel / guest house', 'Shop / market stall', 'Restaurant / eatery', 'Warehouse / store', 'School', 'Church / mosque', 'Hospital / clinic', 'Land / plot', 'Farm', 'Estate / compound', 'Other'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
         </Field>
@@ -312,6 +372,17 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
           )}
           {category === 'fumigation' && <Field label="Pest problem"><input style={S.input} value={d.pest_type || ''} onChange={function (e) { setDet('pest_type', e.target.value); }} placeholder="e.g. cockroaches in kitchen" /></Field>}
           {category === 'fumigation' && <Field label="How bad is it?">{sel('', [['low', 'Just starting'], ['medium', 'Noticeable'], ['high', 'Severe infestation']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('severity', v); }, d.severity)}</Field>}
+        </div>
+      )}
+      {category === 'fumigation' && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>Extra treatments? Tick all that apply. Each provider shows their own price for these.</div>
+          <div style={S.grid(230)}>
+            {Object.keys(FUM_LABELS).map(function (k) {
+              const list = d.fumigation_options || [];
+              return <CheckCard key={k} checked={list.indexOf(k) !== -1} title={FUM_LABELS[k]} onChange={function (v) { setDet('fumigation_options', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+            })}
+          </div>
         </div>
       )}
       {category === 'cleaning' && (

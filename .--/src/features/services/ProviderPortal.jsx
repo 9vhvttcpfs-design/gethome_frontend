@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
@@ -88,6 +88,8 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const costHelp = category === 'moving'
     ? { base: 'What you charge to show up and start, before distance. Example: ' + cs + eg(20000, 250) + '.', unit: 'What you charge for every kilometre driven. Example: ' + cs + eg(400, 5) + ' per km, so a 10 km move adds ' + cs + eg(4000, 50) + '.' }
     : { base: 'What you charge to show up and start, before rooms. Example: ' + cs + eg(10000, 120) + '.', unit: 'What you charge for each room. Example: ' + cs + eg(4000, 50) + ' per room, so a 3-room home adds ' + cs + eg(12000, 150) + '.' };
+  const extraDefs = category === 'moving' ? MOVE_EXTRA_LABELS : category === 'cleaning' ? CLEAN_LABELS : FUM_LABELS;
+  const extraHint = { electronics: [3000, 40], stairs: [2500, 30], heavy: [5000, 60], loading_help: [8000, 100], packing_help: [10000, 120], laundry_ironing: [3000, 40], carpet_upholstery: [8000, 100], inside_fridge: [2000, 30], inside_oven: [2000, 30], windows: [4000, 50], deep_clean: [6000, 80], follow_up_visit: [5000, 60], termite_treatment: [8000, 100], rodent_proofing: [6000, 80] };
   const unitPlaceholder = category === 'moving' ? 'e.g. ' + eg(400, 5) : 'e.g. ' + eg(4000, 50);
   const travelList = isGH ? GH_STATES : NG_STATES;
   const toggleSvc = function (code) {
@@ -140,19 +142,13 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
                   <Field label={unitLabel} hint={costHelp.unit}><input style={S.input} type="number" min="0" placeholder={unitPlaceholder} value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
                   <div style={{ paddingTop: 20 }}><CheckCard compact checked={!!row.quote_only} onChange={function (v) { upd(services, setServices, idx, 'quote_only', v); }} title="I will quote each job" hint="No fixed price" /></div>
                 </div>
-                {category === 'moving' && !row.quote_only && (
-                  <div style={{ ...S.grid(150), marginTop: 4 }}>
-                    {[['electronics', 'Fridge / electronics extra (' + cs + ')'], ['stairs', 'Stairs / no lift extra (' + cs + ')'], ['heavy', 'Heavy items extra (' + cs + ')']].map(function (x) {
-                      return <Field key={x[0]} label={x[1]} hint={'Added when the customer needs it. Example: ' + cs + eg(x[0] === 'electronics' ? 3000 : x[0] === 'stairs' ? 2500 : 5000, x[0] === 'electronics' ? 40 : x[0] === 'stairs' ? 30 : 60)}><input style={S.input} type="number" min="0" placeholder="0" value={(row.extras || {})[x[0]] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [x[0]]: e.target.value })); }} /></Field>;
-                    })}
-                  </div>
-                )}
-                {category === 'cleaning' && !row.quote_only && (
-                  <div style={{ marginTop: 6 }}>
-                    <div style={S.muted}>Extras customers can add. Set your price for each one you offer. Leave it blank to include it free. Example: ironing {cs}{eg(3000, 40)}, carpets {cs}{eg(8000, 100)}.</div>
-                    <div style={{ ...S.grid(170), marginTop: 4 }}>
-                      {Object.keys(CLEAN_LABELS).filter(function (k) { return k !== 'bring_supplies'; }).map(function (k) {
-                        return <Field key={k} label={CLEAN_LABELS[k] + ' (' + cs + ')'}><input style={S.input} type="number" min="0" placeholder="Free" value={(row.extras || {})[k] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [k]: e.target.value })); }} /></Field>;
+                {!row.quote_only && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.82rem', color: NAVY }}>Optional extras you offer</div>
+                    <div style={S.muted}>Set a price for each extra you do. When a customer asks for one, its price is added to their total. Leave a price empty if you do <strong>not</strong> offer it: the customer is told, and nothing is charged for it.</div>
+                    <div style={{ ...S.grid(190), marginTop: 4 }}>
+                      {Object.keys(extraDefs).map(function (k2) {
+                        return <Field key={k2} label={extraDefs[k2] + ' (' + cs + ')'} hint={extraHint[k2] ? 'Example: ' + cs + eg(extraHint[k2][0], extraHint[k2][1]) : undefined}><input style={S.input} type="number" min="0" placeholder="Not offered" value={(row.extras || {})[k2] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [k2]: e.target.value })); }} /></Field>;
                       })}
                     </div>
                   </div>

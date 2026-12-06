@@ -18961,6 +18961,7 @@ function AppContent() {
             <div>
               <h4 style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.75rem', fontWeight: '700', margin: '0 0 14px 0', textTransform: 'uppercase', letterSpacing: '0.08em', fontFamily: "'Inter', sans-serif" }}>Services</h4>
               {['Escrow Protection','Proxy Inspection','Deep Cleaning','Relocation & Haulage'].map(function(s){ return <p key={s} style={{ color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', margin: '0 0 6px 0', fontFamily: "'Inter', sans-serif" }}>{s}</p>; })}
+              <button onClick={function(){ try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-footer-link" style={{ display: 'block', background: 'none', border: 'none', color: '#27ae60', fontSize: '0.80rem', fontWeight: '700', cursor: 'pointer', textAlign: 'left', padding: '0', margin: '0 0 6px 0', fontFamily: "'Inter', sans-serif" }}>Become a provider</button>
               <a href={footerLoanUrl} target="_blank" rel="noopener noreferrer" className="gh-footer-contact" style={{ display: 'block', color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', margin: '0 0 5px 0', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>Property Loans</a>
             </div>
             <div>
