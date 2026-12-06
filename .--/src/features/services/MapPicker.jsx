@@ -56,7 +56,15 @@ export default function MapPicker({ label, value, onPick, height, placeholder, c
   useEffect(function () {
     const start = value && value.lat !== null && value.lat !== undefined ? [value.lat, value.lng] : [9.0765, 7.3986];   // Abuja
     map.current = L.map(box.current, { scrollWheelZoom: false, zoomControl: true }).setView(start, value && value.lat ? 15 : 11);
-    layers.current.street = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map.current);
+    // Keyless tiles: Esri World Street Map (same free service as the satellite view). If it ever fails to load, fall back to OpenStreetMap.
+    layers.current.street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Map &copy; Esri, HERE, Garmin, OpenStreetMap contributors' }).addTo(map.current);
+    let fellBack = false;
+    layers.current.street.on('tileerror', function () {
+      if (fellBack || !map.current) return;
+      fellBack = true;
+      map.current.removeLayer(layers.current.street);
+      layers.current.street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map.current);
+    });
     layers.current.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery &copy; Esri' });
     L.control.scale({ imperial: false }).addTo(map.current);
     if (value && value.lat !== null && value.lat !== undefined) place(value.lat, value.lng, 15);

@@ -102,6 +102,14 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
                 </div>
               );
             })}
+            {isProvider === false && (
+              <div style={{ ...S.card, marginBottom: 0, display: 'flex', flexDirection: 'column', borderColor: GOLD + '88' }}>
+                <div style={{ fontSize: '2rem' }}>🤝</div>
+                <h3 style={{ ...S.h3, fontSize: '1.05rem', marginTop: 6 }}>Become a provider</h3>
+                <p style={{ ...S.muted, flex: 1 }}>Earn with your truck, cleaning or fumigation business. Register once for relocation, cleaning and fumigation.</p>
+                <button style={S.btn} onClick={function () { setView('provider'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Become a provider</button>
+              </div>
+            )}
           </div>
           {catalog.data && catalog.data.pilot_cities && catalog.data.pilot_cities.length > 0 && (
             <p style={{ ...S.muted, marginTop: 12 }}>Now available in: <strong>{catalog.data.pilot_cities.map(function (c) { return c.charAt(0).toUpperCase() + c.slice(1); }).join(', ')}</strong>. More cities soon.</p>
@@ -124,12 +132,6 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
       {view === 'provider' && (!user ? needLogin('register as a provider') : catalog.data && <ProviderPortal catalog={catalog.data} banks={banks || []} startCategory={regCat} />)}
 
-      {isProvider === false && view !== 'provider' && (
-        <div style={{ textAlign: 'right', marginTop: 18 }}>
-          <button type="button" onClick={function () { setView('provider'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            style={{ background: 'none', border: 'none', padding: 0, color: DARK, fontSize: '0.76rem', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>Become a provider</button>
-        </div>
-      )}
     </div>
   );
 }
@@ -171,9 +173,8 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   function clearForm() {
     if (!window.confirm('Clear everything you have filled in?')) return;
     try { window.localStorage.removeItem(key); } catch (e) { /* nothing to remove */ }
-    setF(blankF()); setD(blankD()); setLoc(blankLoc()); setPhotos([]); setEst(null); setRestored(false); setMsg(null);
+    setF(blankF()); setD(blankD()); setLoc(blankLoc()); setPhotos([]); setRestored(false); setMsg(null);
   }
-  const [est, setEst] = useState(null);
   setCurrency(currencyOfState(f.state));
   const [opts, setOpts] = useState(null);
   const [pick, setPick] = useState(null);
@@ -194,10 +195,6 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   useEffect(function () { setOpts(null); setPick(null); setPickOpt(null); }, [JSON.stringify(f), JSON.stringify(d), JSON.stringify(loc)]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
 
-  function estimate() {
-    setMsg(null); setEst(null);
-    api('/estimate', 'POST', payload()).then(setEst).catch(function (e) { setMsg({ err: true, text: e.message }); });
-  }
   function compare() {
     setBusy(true); setMsg(null);
     api('/options', 'POST', payload()).then(function (r) {
@@ -333,12 +330,6 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
 
       {category === 'fumigation' && <div style={{ marginTop: 10, padding: 10, background: '#fffbeb', borderRadius: 10, fontSize: '0.78rem', color: '#92400e' }}>Safety first: you will get preparation, ventilation, re-entry and pet/child safety instructions once a provider is chosen. Only permitted fumigators are matched.</div>}
 
-      <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" style={S.btnGhost} onClick={estimate} disabled={!f.subcategory_code || unavailable}>See price estimate</button>
-        {est && <div style={{ fontWeight: 800, color: DARK }}>Estimate: {naira(est.low)} to {naira(est.high)}<span style={{ ...S.muted, fontWeight: 500 }}> (not a confirmed price)</span></div>}
-        {est && est.service_fee > 0 && <div style={S.muted}>Plus a {naira(est.service_fee)} GetHome service fee, added at payment.</div>}
-      </div>
-      {est && est.recommended_vehicle && <div style={S.muted}>Suggested vehicle: {est.recommended_vehicle.replace('_', ' ')}. {est.distance_source === 'entered' ? 'Distance entered by you.' : est.distance_source === 'coordinates' ? 'Distance estimated from locations.' : ''}</div>}
       <Msg m={msg} />
       {f.pricing_mode === 'instant' && opts && (
         <div style={{ marginTop: 14 }}>
@@ -373,7 +364,7 @@ function MyBookings({ onOpen }) {
               <div style={{ fontWeight: 800, color: NAVY }}>{CAT[b.category_id].icon} {CAT[b.category_id].name} <span style={{ ...S.muted, fontWeight: 500 }}>· {b.ref}</span></div>
               <Badge status={b.status} />
             </div>
-            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.city} · {b.agreed_amount ? 'Price ' + naira(b.agreed_amount, currencyOfState(b.state)) : 'Estimate ' + naira(b.estimate_low, currencyOfState(b.state)) + ' - ' + naira(b.estimate_high, currencyOfState(b.state))}</div>
+            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.city} · {b.agreed_amount ? 'Price ' + naira(b.agreed_amount, currencyOfState(b.state)) : 'Waiting for a provider price'}</div>
           </div>
         );
       })}
@@ -424,10 +415,9 @@ function BookingDetail({ id, onBack }) {
         <div style={{ ...S.grid(160), marginTop: 12 }}>
           <Stat label="Date" value={fmtDay(b.scheduled_date) + (b.scheduled_time ? ' ' + b.scheduled_time : '')} />
           <Stat label="Location" value={b.city} />
-          <Stat label={b.agreed_amount ? 'Confirmed price' : 'Estimated price'} value={b.agreed_amount ? naira(b.agreed_amount) : naira(b.estimate_low) + ' - ' + naira(b.estimate_high)} tone={b.agreed_amount ? DARK : '#b45309'} />
-          {b.distance_km ? <Stat label="Distance (estimate)" value={b.distance_km + ' km'} /> : null}
+          <Stat label={b.agreed_amount ? 'Confirmed price' : 'Price'} value={b.agreed_amount ? naira(b.agreed_amount) : 'Waiting for a provider'} tone={b.agreed_amount ? DARK : '#b45309'} />
+          {b.distance_km ? <Stat label="Distance" value={b.distance_km + ' km'} /> : null}
         </div>
-        {!b.agreed_amount && <div style={{ ...S.muted, marginTop: 6 }}>This is an estimate only. The confirmed price appears when a provider accepts or quotes.</div>}
         <Msg m={msg} />
       </div>
 
@@ -529,11 +519,15 @@ function BookingDetail({ id, onBack }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             <button style={S.btn} disabled={busy} onClick={function () { act('/confirm', {}, 'Thank you! The provider will be paid.'); }}>Yes, confirm completion</button>
             <ReportProblem busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Problem reported. GetHome will review it.'); }} />
+            <ReportProblem refund busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Refund requested. GetHome will review it and refund you if the job was not done.'); }} />
           </div>
         </div>
       )}
       {['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS'].indexOf(b.status) !== -1 && (
-        <div style={S.card}><ReportProblem busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Problem reported. GetHome will review it.'); }} /></div>
+        <div style={{ ...S.card, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <ReportProblem busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Problem reported. GetHome will review it.'); }} />
+          <ReportProblem refund busy={busy} onSubmit={function (body) { return act('/dispute', body, 'Refund requested. GetHome will review it and refund you if the job was not done.'); }} />
+        </div>
       )}
       {b.status === 'DISPUTED' && <div style={{ ...S.card, borderColor: '#dc2626' }}><h3 style={S.h3}>Problem reported</h3><p style={S.muted}>{b.dispute ? b.dispute.reason : ''}. GetHome is reviewing it and payment to the provider is paused.</p>{b.dispute && b.dispute.resolution_note && <p>{b.dispute.resolution_note}</p>}</div>}
 
@@ -568,20 +562,21 @@ function Photos({ urls }) {
   if (!urls || !urls.length) return null;
   return <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{urls.map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>;
 }
-function ReportProblem({ onSubmit, busy }) {
+function ReportProblem({ onSubmit, busy, refund }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [photos, setPhotos] = useState([]);
-  if (!open) return <button style={S.btnGhost} onClick={function () { setOpen(true); }}>Report a problem</button>;
+  if (!open) return <button style={refund ? S.btnDanger : S.btnGhost} onClick={function () { setOpen(true); }}>{refund ? 'Request a refund' : 'Report a problem'}</button>;
   return (
     <div style={{ width: '100%', marginTop: 8 }}>
-      <Field label="What went wrong?"><select style={S.input} value={reason} onChange={function (e) { setReason(e.target.value); }}>
-        <option value="">Choose…</option>{['Provider did not arrive', 'Job not done properly', 'Damage to my items or property', 'Quality complaint', 'Safety concern', 'Charged something else', 'Other'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>
+      {refund && <p style={S.muted}>Use this if the provider did not carry out the job. GetHome checks what happened and refunds you if the job was not done. The provider is not paid while we review.</p>}
+      <Field label={refund ? 'Why are you asking for a refund?' : 'What went wrong?'}><select style={S.input} value={reason} onChange={function (e) { setReason(e.target.value); }}>
+        <option value="">Choose…</option>{(refund ? ['Provider did not show up', 'Job was not carried out', 'Provider cancelled or cannot be reached', 'Job was only partly done', 'Other'] : ['Provider did not arrive', 'Job not done properly', 'Damage to my items or property', 'Quality complaint', 'Safety concern', 'Charged something else', 'Other']).map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>
       <Field label="Tell us more"><textarea style={{ ...S.input, minHeight: 64 }} value={details} onChange={function (e) { setDetails(e.target.value); }} /></Field>
       <FilePicker label="Photos of the problem (optional)" purpose="dispute" max={6} paths={photos} onChange={setPhotos} />
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button style={S.btnDanger} disabled={busy || !reason} onClick={function () { onSubmit({ reason: reason, details: details, photo_paths: photos }); }}>Send report</button>
+        <button style={S.btnDanger} disabled={busy || !reason} onClick={function () { onSubmit({ reason: (refund ? 'Refund request: ' : '') + reason, details: details, photo_paths: photos }); }}>{refund ? 'Send refund request' : 'Send report'}</button>
         <button style={S.btnGhost} onClick={function () { setOpen(false); }}>Close</button>
       </div>
     </div>

@@ -90,11 +90,12 @@ export function Stat({ label, value, tone }) {
 }
 export function Tabs({ tabs, active, onChange }) {
   return (
-    <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 12 }}>
-      {tabs.map(function (t) {
-        const on = t[0] === active;
-        return <button key={t[0]} onClick={function () { onChange(t[0]); }} style={{ padding: '8px 14px', borderRadius: 20, border: '1.5px solid ' + (on ? DARK : '#e2e8f0'), background: on ? DARK : '#fff', color: on ? '#fff' : '#334155', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>{t[1]}</button>;
-      })}
+    <div style={{ marginBottom: 12 }}>
+      <select aria-label="Choose a section" value={active} onChange={function (e) { onChange(e.target.value); }}
+        style={{ width: '100%', maxWidth: 360, padding: '10px 12px', borderRadius: 10, border: '1.5px solid ' + DARK, background: '#fff', color: DARK, fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+        {active === '' && <option value="">Choose a section…</option>}
+        {tabs.map(function (t) { return <option key={t[0]} value={t[0]}>{t[1]}</option>; })}
+      </select>
     </div>
   );
 }

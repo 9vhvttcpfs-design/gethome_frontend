@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, HEAVY_LABELS, CLEAN_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
-import { canonicalState, STATE_CENTERS, countryOfState } from './nigeria';
+import { canonicalState, STATE_CENTERS, countryOfState, NG_STATES, GH_STATES } from './nigeria';
 
 // Provider side of GetHome Services. Same GetHome login; one provider profile per category.
 const DOC_LABEL = { id: 'Government ID', drivers_licence: "Driver's licence", vehicle_papers: 'Vehicle papers / ownership', insurance: 'Insurance', permit: 'Fumigation permit / licence', business_reg: 'Business registration (CAC)', certificate: 'Qualification certificate', reference: 'Reference letter', other: 'Other' };
@@ -49,7 +49,11 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const [f, setF] = useState(Object.assign({ business_name: '', full_name: '', phone: '', id_type: (known && known.id_type) || 'NIN', id_number: (known && known.id_number) || '', base_city: 'Abuja', base_state: 'FCT', base_lat: '', base_lng: '', team_size: 1, max_jobs_per_day: category === 'moving' ? 1 : 3,
     equipment: '', experience: '', references_text: '', safety_procedures: '', approved_products: '', prep_instructions: '', business_reg_no: (known && known.cac_number) || '', bank_name: '', bank_code: '', account_number: '', account_name: '' }, initial || {}));
   const [services, setServices] = useState((initial && initial.svc_provider_services) ? initial.svc_provider_services.map(function (x) { return Object.assign({}, x); }) : []);
-  const [areas, setAreas] = useState((initial && initial.svc_provider_areas && initial.svc_provider_areas.length) ? initial.svc_provider_areas.map(function (x) { return Object.assign({}, x); }) : [{ city: 'Abuja', state: 'FCT', radius_km: 25, lat: '', lng: '' }]);
+  // An area with a state but no city means "I travel to this whole state". They are shown separately below.
+  const initAreas = (initial && initial.svc_provider_areas) ? initial.svc_provider_areas : [];
+  const [areas, setAreas] = useState(initAreas.filter(function (x) { return x.city; }).length ? initAreas.filter(function (x) { return x.city; }).map(function (x) { return Object.assign({}, x); }) : [{ city: 'Abuja', state: 'FCT', radius_km: 25, lat: '', lng: '' }]);
+  const [travelStates, setTravelStates] = useState(initAreas.filter(function (x) { return !x.city && x.state; }).map(function (x) { return x.state; }));
+  const [travels, setTravels] = useState(initAreas.some(function (x) { return !x.city && x.state; }));
   const [routes, setRoutes] = useState((initial && initial.svc_provider_routes) ? initial.svc_provider_routes.map(function (x) { return Object.assign({}, x); }) : []);
   const [vehicles, setVehicles] = useState((initial && initial.svc_provider_vehicles) ? initial.svc_provider_vehicles.map(function (x) { return Object.assign({}, x); }) : []);
   const [msg, setMsg] = useState(null);
@@ -59,11 +63,33 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const isGH = currencyOfState(f.base_state) === 'GHS';
   const cs = currencySymbol();
   const [ghOpts, setGhOpts] = useState(null);
+  // NIN check with Prembly. Agents verified at signup are already on file, so their prefilled NIN needs no new check.
+  const [ninOkFor, setNinOkFor] = useState('');
+  const [ninBusy, setNinBusy] = useState(false);
+  const [ninMsg, setNinMsg] = useState(null);
+  const ninDigits = String(f.id_number || '').replace(/\D/g, '');
+  const ninVerified = f.id_type !== 'NIN' || ninOkFor === ninDigits || !!(known && known.id_type === 'NIN' && String(known.id_number).replace(/\D/g, '') === ninDigits && ninDigits.length === 11);
+  async function verifyNin() {
+    setNinBusy(true); setNinMsg(null);
+    try {
+      const r = await fetch(API + '/api/verify-nin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nin: ninDigits }) });
+      const j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.verified) throw new Error(j.error || 'NIN could not be verified');
+      setNinOkFor(ninDigits); setNinMsg({ text: 'NIN verified' + (j.verified_name && j.verified_name !== 'Pending Verification' ? ': ' + j.verified_name : '') });
+    } catch (e) { setNinMsg({ err: true, text: e.message }); }
+    setNinBusy(false);
+  }
   useEffect(function () { if (isGH && !ghOpts) api('/payout-options/gh').then(setGhOpts).catch(function () { setGhOpts({ mobile_money: [], banks: [] }); }); }, [isGH, ghOpts]);
   const bankList = isGH ? (ghOpts ? ghOpts.mobile_money.concat(ghOpts.banks) : []) : banks;
   const band = ((isGH && catalog.price_bands_gh) ? catalog.price_bands_gh : catalog.price_bands)[category] || {};
   const unitLabel = category === 'moving' ? 'Price per km (' + cs + ')' : 'Price per room (' + cs + ')';
-  const lo = band.min_per_km || band.min_per_room, hi = band.max_per_km || band.max_per_room;
+  // Plain examples so a provider understands what each price means. Values are only illustrations.
+  const eg = function (ng, gh) { return (isGH ? gh : ng).toLocaleString(); };
+  const costHelp = category === 'moving'
+    ? { base: 'What you charge to show up and start, before distance. Example: ' + cs + eg(20000, 250) + '.', unit: 'What you charge for every kilometre driven. Example: ' + cs + eg(400, 5) + ' per km, so a 10 km move adds ' + cs + eg(4000, 50) + '.' }
+    : { base: 'What you charge to show up and start, before rooms. Example: ' + cs + eg(10000, 120) + '.', unit: 'What you charge for each room. Example: ' + cs + eg(4000, 50) + ' per room, so a 3-room home adds ' + cs + eg(12000, 150) + '.' };
+  const unitPlaceholder = category === 'moving' ? 'e.g. ' + eg(400, 5) : 'e.g. ' + eg(4000, 50);
+  const travelList = isGH ? GH_STATES : NG_STATES;
   const toggleSvc = function (code) {
     setServices(function (cur) { return cur.some(function (x) { return x.subcategory_code === code; }) ? cur.filter(function (x) { return x.subcategory_code !== code; }) : cur.concat([{ subcategory_code: code, base_price: '', unit_price: '', quote_only: false, active: true }]); });
   };
@@ -71,7 +97,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
   function submit(e) {
     e.preventDefault(); setBusy(true); setMsg(null);
-    Promise.resolve(onSubmit(Object.assign({}, f, { category: category, services: services, areas: areas, vehicles: vehicles, routes: routes })))
+    Promise.resolve(onSubmit(Object.assign({}, f, { category: category, services: services, areas: areas.concat(travels ? travelStates.map(function (st) { return { state: st, city: '', lat: null, lng: null, radius_km: 20 }; }) : []), vehicles: vehicles, routes: routes })))
       .catch(function (x) { setMsg({ err: true, text: x.message }); window.scrollTo({ top: 0, behavior: 'smooth' }); }).finally(function () { setBusy(false); });
   }
   return (
@@ -84,7 +110,11 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           <Field label="Business name (if any)"><input style={S.input} value={f.business_name || ''} onChange={function (e) { set('business_name', e.target.value); }} /></Field>
           <Field label="Phone number"><input style={S.input} required value={f.phone} onChange={function (e) { set('phone', e.target.value); }} /></Field>
           {!edit && <Field label="ID type"><select style={S.input} value={f.id_type} onChange={function (e) { set('id_type', e.target.value); }}>{['NIN', 'Ghana Card', "Driver's licence", "Voter's card", 'International passport'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>}
-          {!edit && <Field label="ID number" hint={known && known.id_number ? 'Filled in from your GetHome ' + (known.agent_type === 'agency' ? 'agency' : 'agent') + ' registration, so you do not need to type it again.' : undefined}><input style={S.input} required value={f.id_number} onChange={function (e) { set('id_number', e.target.value); }} /></Field>}
+          {!edit && <Field label="ID number" hint={known && known.id_number ? 'Filled in from your GetHome ' + (known.agent_type === 'agency' ? 'agency' : 'agent') + ' registration, so you do not need to type it again.' : undefined}><input style={S.input} required value={f.id_number} onChange={function (e) { set('id_number', e.target.value); }} />
+            {f.id_type === 'NIN' && (ninVerified
+              ? <div style={{ color: '#15803d', fontSize: '0.78rem', fontWeight: 700, marginTop: 4 }}>✓ NIN verified</div>
+              : <button type="button" style={{ ...S.btn, marginTop: 6 }} disabled={ninBusy || ninDigits.length !== 11} onClick={verifyNin}>{ninBusy ? 'Verifying…' : 'Verify NIN'}</button>)}
+            {ninMsg && ninMsg.err ? <Msg m={ninMsg} /> : null}</Field>}
           <Field label="Team size"><input style={S.input} type="number" min="1" value={f.team_size} onChange={function (e) { set('team_size', e.target.value); }} /></Field>
           <Field label="Jobs you can do per day"><input style={S.input} type="number" min="1" value={f.max_jobs_per_day} onChange={function (e) { set('max_jobs_per_day', e.target.value); }} /></Field>
         </div>
@@ -96,25 +126,35 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
       <div style={S.card}>
         <h3 style={S.h3}>Services and prices</h3>
-        <div style={S.muted}>Choose what you offer. Your price must be inside GetHome's approved range ({cs}{lo} to {cs}{hi}), or tick "quotation only" to price each job yourself. GetHome keeps {commission}% of each completed job.</div>
+        <div style={S.muted}>Tick each service you offer, then set what you charge. Not sure of a price? Tick "I will quote each job" and you price every job yourself. GetHome keeps {commission}% of each completed job.</div>
         {subs.map(function (s) {
           const idx = services.findIndex(function (x) { return x.subcategory_code === s.code; });
           const on = idx !== -1, row = services[idx] || {};
           return (
             <div key={s.code} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
-              <label style={{ fontWeight: 700, fontSize: '0.86rem' }}><input type="checkbox" checked={on} onChange={function () { toggleSvc(s.code); }} /> {s.name}</label>
+              <CheckCard checked={on} onChange={function () { toggleSvc(s.code); }} title={s.name} />
               {on && (
                 <>
                 <div style={{ ...S.grid(150), marginTop: 6 }}>
-                  <Field label={'Starting price (' + cs + ')'}><input style={S.input} type="number" min="0" value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
-                  <Field label={unitLabel}><input style={S.input} type="number" min="0" value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
-                  <label style={{ fontSize: '0.8rem', paddingTop: 28 }}><input type="checkbox" checked={!!row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'quote_only', e.target.checked); }} /> Quotation only</label>
+                  <Field label={'Starting price (' + cs + ')'} hint={costHelp.base}><input style={S.input} type="number" min="0" placeholder={'e.g. ' + (category === 'moving' ? eg(20000, 250) : eg(10000, 120))} value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
+                  <Field label={unitLabel} hint={costHelp.unit}><input style={S.input} type="number" min="0" placeholder={unitPlaceholder} value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
+                  <div style={{ paddingTop: 20 }}><CheckCard compact checked={!!row.quote_only} onChange={function (v) { upd(services, setServices, idx, 'quote_only', v); }} title="I will quote each job" hint="No fixed price" /></div>
                 </div>
                 {category === 'moving' && !row.quote_only && (
                   <div style={{ ...S.grid(150), marginTop: 4 }}>
                     {[['electronics', 'Fridge / electronics extra (' + cs + ')'], ['stairs', 'Stairs / no lift extra (' + cs + ')'], ['heavy', 'Heavy items extra (' + cs + ')']].map(function (x) {
-                      return <Field key={x[0]} label={x[1]}><input style={S.input} type="number" min="0" value={(row.extras || {})[x[0]] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [x[0]]: e.target.value })); }} /></Field>;
+                      return <Field key={x[0]} label={x[1]} hint={'Added when the customer needs it. Example: ' + cs + eg(x[0] === 'electronics' ? 3000 : x[0] === 'stairs' ? 2500 : 5000, x[0] === 'electronics' ? 40 : x[0] === 'stairs' ? 30 : 60)}><input style={S.input} type="number" min="0" placeholder="0" value={(row.extras || {})[x[0]] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [x[0]]: e.target.value })); }} /></Field>;
                     })}
+                  </div>
+                )}
+                {category === 'cleaning' && !row.quote_only && (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={S.muted}>Extras customers can add. Set your price for each one you offer. Leave it blank to include it free. Example: ironing {cs}{eg(3000, 40)}, carpets {cs}{eg(8000, 100)}.</div>
+                    <div style={{ ...S.grid(170), marginTop: 4 }}>
+                      {Object.keys(CLEAN_LABELS).filter(function (k) { return k !== 'bring_supplies'; }).map(function (k) {
+                        return <Field key={k} label={CLEAN_LABELS[k] + ' (' + cs + ')'}><input style={S.input} type="number" min="0" placeholder="Free" value={(row.extras || {})[k] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [k]: e.target.value })); }} /></Field>;
+                      })}
+                    </div>
                   </div>
                 )}
                 {!row.quote_only && <Advice category={category} sub={s.code} city={f.base_city} />}
@@ -140,6 +180,22 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           );
         })}
         <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setAreas(areas.concat([{ city: '', state: '', radius_km: 20, lat: '', lng: '' }])); }}>+ Add another area</button>
+      </div>
+
+      <div style={S.card}>
+        <h3 style={S.h3}>Travelling to other states</h3>
+        <CheckCard checked={travels} onChange={setTravels} title="I travel to other states (interstate jobs)" hint="Customers in the states you pick can see and book you, even when they are far from your area." />
+        {travels && (
+          <div style={{ marginTop: 10 }}>
+            <div style={S.muted}>Choose every state you will travel to.</div>
+            <div style={{ ...S.grid(170), marginTop: 6 }}>
+              {travelList.map(function (st) {
+                return <CheckCard key={st} compact checked={travelStates.indexOf(st) !== -1} title={st}
+                  onChange={function (v) { setTravelStates(function (cur) { return v ? cur.concat([st]) : cur.filter(function (x) { return x !== st; }); }); }} />;
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {category === 'moving' && (
@@ -266,7 +322,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
           </div>
         </Field>
         {category === 'cleaning' && open.indexOf('fumigation') !== -1 && (
-          <label style={{ display: 'block', marginTop: 10, fontSize: '0.86rem', fontWeight: 600 }}><input type="checkbox" checked={alsoFum} onChange={function (e) { setAlsoFum(e.target.checked); }} /> I also offer fumigation services (pest control)</label>
+          <div style={{ marginTop: 10 }}><CheckCard checked={alsoFum} onChange={setAlsoFum} title="I also offer fumigation services" hint="Pest control. You will fill in a few fumigation details below, and your ID and documents are reused." /></div>
         )}
         {onCancel && <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={onCancel}>Cancel</button>}
       </div>
@@ -282,9 +338,12 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
           <h3 style={S.h3}>Fumigation details (required)</h3>
           <div style={S.muted}>Fill this in once, and GetHome registers you for fumigation as well. Your name, ID, area and documents above are reused. Add your fumigation permit above when you have it: GetHome needs it before fumigation bookings go live.</div>
           <Field label="Fumigation services you offer">
-            {fumSubs.map(function (x) {
-              return <label key={x.code} style={{ display: 'block', fontSize: '0.86rem', padding: '3px 0' }}><input type="checkbox" checked={fum.services.indexOf(x.code) !== -1} onChange={function () { setFumField('services', fum.services.indexOf(x.code) !== -1 ? fum.services.filter(function (c) { return c !== x.code; }) : fum.services.concat([x.code])); }} /> {x.name}</label>;
-            })}
+            <div style={S.grid(220)}>
+              {fumSubs.map(function (x) {
+                return <CheckCard key={x.code} compact title={x.name} checked={fum.services.indexOf(x.code) !== -1}
+                  onChange={function (v) { setFumField('services', v ? fum.services.concat([x.code]) : fum.services.filter(function (c) { return c !== x.code; })); }} />;
+              })}
+            </div>
             <div style={S.muted}>You quote each fumigation job yourself, so there is no price to set now.</div>
           </Field>
           <Field label="Approved products and treatment methods you use"><textarea style={{ ...S.input, minHeight: 70 }} value={fum.approved_products} onChange={function (e) { setFumField('approved_products', e.target.value); }} /></Field>
