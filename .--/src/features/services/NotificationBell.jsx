@@ -10,6 +10,8 @@ export default function NotificationBell({ onOpenBooking }) {
   const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
   const seen = useRef(null);
   const box = useRef(null);
+  const btn = useRef(null);
+  const [pos, setPos] = useState({ top: 60, left: 8, width: 340 });
 
   function load() {
     api('/notifications').then(function (list) {
@@ -35,8 +37,20 @@ export default function NotificationBell({ onOpenBooking }) {
   }, []);
 
   const unread = items.filter(function (n) { return !n.is_read; }).length;
+  // The page header clips anything that sticks out of it, so the list is placed on the screen itself.
+  function place() {
+    const r = btn.current ? btn.current.getBoundingClientRect() : { bottom: 56, right: window.innerWidth - 8 };
+    const width = Math.min(360, window.innerWidth - 16);
+    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)), width: width });
+  }
+  useEffect(function () {
+    if (!open) return undefined;
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    return function () { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open]);
   function toggle() {
     const next = !open;
+    if (next) place();
     setOpen(next);
     if (next && unread) api('/notifications/read', 'POST', {}).then(function () { setTimeout(load, 1500); });
   }
@@ -46,19 +60,19 @@ export default function NotificationBell({ onOpenBooking }) {
   }
   return (
     <div ref={box} style={{ position: 'relative', display: 'inline-block' }}>
-      <button onClick={toggle} aria-label="Notifications" style={{ ...S.btn, background: 'rgba(255,255,255,.16)', padding: '10px 14px', position: 'relative' }}>
+      <button ref={btn} onClick={toggle} aria-label="Notifications" style={{ ...S.btn, background: 'rgba(255,255,255,.16)', padding: '10px 14px', position: 'relative' }}>
         🔔
         {unread > 0 && <span style={{ position: 'absolute', top: -6, right: -6, background: '#dc2626', color: '#fff', borderRadius: 10, fontSize: '0.66rem', fontWeight: 800, padding: '2px 6px', border: '2px solid ' + DARK }}>{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 340, maxWidth: '88vw', background: '#fff', borderRadius: 14, boxShadow: '0 12px 40px rgba(10,34,64,.25)', border: '1.5px solid #e2e8f0', zIndex: 50, color: NAVY, textAlign: 'left' }}>
+        <div style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, background: '#fff', borderRadius: 14, boxShadow: '0 12px 40px rgba(10,34,64,.3)', border: '1.5px solid #e2e8f0', zIndex: 100000, color: NAVY, textAlign: 'left' }}>
           <div style={{ padding: '12px 14px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <strong style={{ fontSize: '0.9rem' }}>Notifications</strong>
             {perm === 'default' && <button style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.7rem' }} onClick={enable}>Turn on alerts</button>}
             {perm === 'granted' && <span style={{ fontSize: '0.68rem', color: GREEN, fontWeight: 700 }}>Alerts on</span>}
             {perm === 'denied' && <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>Alerts blocked in browser</span>}
           </div>
-          <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 'min(420px, calc(100vh - ' + (pos.top + 24) + 'px))', overflowY: 'auto' }}>
             {items.length === 0 && <div style={{ padding: 16, ...S.muted }}>Nothing yet. Updates about your bookings appear here and by email.</div>}
             {items.map(function (n) {
               return (

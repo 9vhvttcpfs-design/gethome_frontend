@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo, Field } from './shared';
+import LocationFields from './LocationFields';
+import { canonicalState, STATE_CENTERS } from './nigeria';
 
 // Animated GPS radar. The sweep and pulsing rings are decoration; the dots are REAL, currently-online verified providers
 // whose coverage reaches the point, placed by their true approximate distance and compass direction (north is up).
@@ -16,7 +18,11 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.gs-radar-sweep,.gs-radar-pulse,.gs-blip-ping{animation:none}}
 `;
 
-export function RadarView({ providers, radius, scanning, size, label }) {
+// What each provider looks like on the radar, by service.
+const BLIP = { moving: '🚚', cleaning: '🧹', fumigation: '🐜' };
+
+export function RadarView({ providers, radius, scanning, size, label, category }) {
+  const emoji = BLIP[category] || null;
   const sz = size || 300, c = sz / 2, R = c - 14;
   const rings = [0.25, 0.5, 0.75, 1];
   return (
@@ -36,9 +42,11 @@ export function RadarView({ providers, radius, scanning, size, label }) {
           const r = Math.max(10, (Math.min(p.distance_km, radius) / radius) * R), a = (p.bearing * Math.PI) / 180;
           const x = c + r * Math.sin(a), y = c - r * Math.cos(a);
           return (
-            <div key={i} className="gs-blip" style={{ position: 'absolute', left: x - 6, top: y - 6, width: 12, height: 12, animationDelay: (i * 0.12) + 's' }} title={p.name + ' · ' + p.distance_km + ' km'}>
+            <div key={i} className="gs-blip" style={{ position: 'absolute', left: x - (emoji ? 14 : 6), top: y - (emoji ? 14 : 6), width: emoji ? 28 : 12, height: emoji ? 28 : 12, animationDelay: (i * 0.12) + 's' }} title={p.name + ' · ' + p.distance_km + ' km'}>
               <div className="gs-blip-ping" style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: '#4ade80', animationDelay: (i * 0.3) + 's' }} />
-              <div style={{ position: 'absolute', inset: 1, borderRadius: '50%', background: '#4ade80', border: '2px solid #fff' }} />
+              {emoji
+                ? <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: '#fff', border: '2px solid #4ade80', boxShadow: '0 2px 6px rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, lineHeight: 1 }}>{emoji}</div>
+                : <div style={{ position: 'absolute', inset: 1, borderRadius: '50%', background: '#4ade80', border: '2px solid #fff' }} />}
             </div>
           );
         })}
@@ -70,7 +78,7 @@ export function NearbyRadar({ category, lat, lng, title, refreshMs }) {
   return (
     <div>
       {title && <h3 style={{ ...S.h3, textAlign: 'center' }}>{title}</h3>}
-      <RadarView providers={data ? data.providers : []} radius={radius} scanning={scanning} label={data ? data.count + ' ' + word + (data.count === 1 ? '' : 's') + ' within ' + radius + ' km' : ''} />
+      <RadarView category={category} providers={data ? data.providers : []} radius={radius} scanning={scanning} label={data ? data.count + ' ' + word + (data.count === 1 ? '' : 's') + ' within ' + radius + ' km' : ''} />
       {err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', textAlign: 'center', marginTop: 8 }}>{err}</div>}
       {data && !scanning && data.count === 0 && <p style={{ ...S.muted, textAlign: 'center', marginTop: 10 }}>No {word}s are online near this spot right now. You can still book. We will keep looking and widen the search, or you can request quotations.</p>}
       {data && data.count > 0 && (
@@ -84,13 +92,47 @@ export function NearbyRadar({ category, lat, lng, title, refreshMs }) {
   );
 }
 
-// Home-page card: pick a service, share your location, watch the radar find providers around you.
-export default function RadarFinder({ onBook }) {
+// Home-page card: pick a service, share your location (or type it), watch the radar find providers around you, then
+// go straight to the booking form with that location already filled in.
+export default function RadarFinder({ onBook, first }) {
   const [category, setCategory] = useState('cleaning');
-  const [pos, setPos] = useState(null);
+  const [pos, setPos] = useState(null);                 // { lat, lng, city, state, address }
+  const [manual, setManual] = useState({ state: '', city: '', area: '' });
+  const [showManual, setShowManual] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const geo = useGeo();
+
+  // Fill in the city, state and address for a point, so the booking form is ready. Failing to look it up is fine.
+  function describe(lat, lng) {
+    return api('/reverse?lat=' + lat + '&lng=' + lng).then(function (r) { return { lat: lat, lng: lng, city: r.city || '', state: canonicalState(r.state) || r.state || '', address: r.label || '' }; })
+      .catch(function () { return { lat: lat, lng: lng, city: '', state: '', address: '' }; });
+  }
+  function useMyLocation() {
+    setErr('');
+    geo.get(function (lat, lng) { setBusy(true); describe(lat, lng).then(setPos).finally(function () { setBusy(false); }); });
+  }
+  // Typed location: find the place on the map from the state, city and street or area. Falls back to the city, then the state.
+  function useTyped() {
+    if (!manual.state) { setErr('Choose a state first.'); return; }
+    setErr(''); setBusy(true);
+    const tries = [[manual.area, manual.city, manual.state === 'FCT' ? 'Abuja' : manual.state].filter(Boolean).join(', '), [manual.city, manual.state === 'FCT' ? 'Abuja' : manual.state].filter(Boolean).join(', ')];
+    const uniq = tries.filter(function (t, i) { return t.length >= 3 && tries.indexOf(t) === i; });
+    (function next(i) {
+      if (i >= uniq.length) {
+        const c = STATE_CENTERS[manual.state];
+        if (c) { setPos({ lat: c[0], lng: c[1], city: manual.city, state: manual.state, address: manual.area || '' }); setBusy(false); } else { setErr('We could not find that place. Try a nearby area or landmark.'); setBusy(false); }
+        return;
+      }
+      api('/geocode?q=' + encodeURIComponent(uniq[i] + ', Nigeria')).then(function (r) {
+        if (r && r.length) setPos({ lat: r[0].lat, lng: r[0].lng, city: manual.city || r[0].city || '', state: manual.state, address: manual.area ? [manual.area, manual.city].filter(Boolean).join(', ') : (r[0].label || '') }), setBusy(false);
+        else next(i + 1);
+      }).catch(function (e) { setErr(e.message); setBusy(false); });
+    })(0);
+  }
+  const here = pos ? [pos.city, pos.state === 'FCT' ? 'FCT' : pos.state].filter(Boolean).join(', ') : '';
   return (
-    <div style={{ ...S.card, marginTop: 14, borderColor: GREEN + '88' }}>
+    <div style={{ ...S.card, marginTop: first ? 0 : 14, borderColor: GREEN + '88' }}>
       <h3 style={S.h3}>Who is available near you right now?</h3>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {Object.keys(CAT).map(function (k) {
@@ -99,15 +141,35 @@ export default function RadarFinder({ onBook }) {
       </div>
       {!pos ? (
         <div style={{ textAlign: 'center', padding: '8px 0' }}>
-          <RadarView providers={[]} radius={20} scanning={false} label="Tap below to scan" />
-          <button style={{ ...S.btn, marginTop: 14 }} disabled={geo.busy} onClick={function () { geo.get(function (lat, lng) { setPos({ lat: lat, lng: lng }); }); }}>{geo.busy ? 'Locating you…' : '📡 Scan around me'}</button>
-          {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{geo.err}</div>}
-          <p style={{ ...S.muted, marginTop: 8 }}>Uses your phone's location only to count available providers. Nothing is saved.</p>
+          <RadarView category={category} providers={[]} radius={20} scanning={busy} label="Tell us where you are" />
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 }}>
+            <button style={S.btn} disabled={geo.busy || busy} onClick={useMyLocation}>{geo.busy ? 'Locating you…' : '📡 Use my current location'}</button>
+            <button style={S.btnGhost} onClick={function () { setShowManual(function (v) { return !v; }); }}>✍️ Enter location myself</button>
+          </div>
+          {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{geo.err} <strong>You can type your location below instead.</strong></div>}
+          {(showManual || geo.err) && (
+            <div style={{ textAlign: 'left', marginTop: 12, padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+              <div style={S.grid(200)}>
+                <LocationFields state={manual.state} city={manual.city} onChange={function (v) { setManual(function (m) { return Object.assign({}, m, v); }); }} />
+              </div>
+              <Field label="Street, estate or area (optional)"><input style={S.input} value={manual.area} onChange={function (e) { setManual(function (m) { return Object.assign({}, m, { area: e.target.value }); }); }} placeholder="e.g. Gwarinpa, Lekki Phase 1, GRA" /></Field>
+              <button style={{ ...S.btn, width: '100%' }} disabled={busy} onClick={useTyped}>{busy ? 'Finding…' : 'Show providers near this location'}</button>
+            </div>
+          )}
+          {err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{err}</div>}
+          <p style={{ ...S.muted, marginTop: 8 }}>Your location is only used to count available providers and to fill in your booking. Nothing is saved until you book.</p>
         </div>
       ) : (
         <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, padding: '8px 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: '0.82rem' }}>
+            <span>📍 <strong>{here || 'Your location'}</strong>{pos.address ? <span style={{ color: '#64748b' }}> · {pos.address.length > 60 ? pos.address.slice(0, 60) + '…' : pos.address}</span> : null}</span>
+            <button style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.74rem' }} onClick={function () { setPos(null); setErr(''); }}>Change</button>
+          </div>
           <NearbyRadar category={category} lat={pos.lat} lng={pos.lng} refreshMs={20000} />
-          <div style={{ textAlign: 'center', marginTop: 14 }}><button style={S.btn} onClick={function () { onBook(category); }}>Book {CAT[category].name}</button></div>
+          <div style={{ textAlign: 'center', marginTop: 14 }}>
+            <button style={{ ...S.btn, padding: '12px 22px' }} onClick={function () { onBook(category, pos); }}>See fees and book {CAT[category].name}</button>
+            <div style={{ ...S.muted, marginTop: 6 }}>Your location is filled in for you. Add the date and details to see each provider's price.</div>
+          </div>
         </div>
       )}
     </div>

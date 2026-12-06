@@ -15,6 +15,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
   const [category, setCategory] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [regCat, setRegCat] = useState(null);
+  const [prefill, setPrefill] = useState(null);   // location picked on the home-page scan, reused by the booking form
   const catalog = useLoad(function () { return api('/catalog'); }, []);
   // null while we find out, then true/false. Providers get their dashboard; everyone else gets "Become a provider".
   const [isProvider, setIsProvider] = useState(null);
@@ -69,19 +70,19 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 
       {view === 'home' && (
         <div>
-          <div style={S.grid(260)}>
+          <RadarFinder first onBook={function (k, where) { setCategory(k); setPrefill(where || null); setView('book'); }} />
+          <div style={{ ...S.grid(260), marginTop: 14 }}>
             {Object.keys(CAT).map(function (k) {
               return (
                 <div key={k} style={{ ...S.card, marginBottom: 0, display: 'flex', flexDirection: 'column' }}>
                   <div style={{ fontSize: '2rem' }}>{CAT[k].icon}</div>
                   <h3 style={{ ...S.h3, fontSize: '1.05rem', marginTop: 6 }}>{CAT[k].name}</h3>
                   <p style={{ ...S.muted, flex: 1 }}>{CAT[k].blurb}</p>
-                  <button style={S.btn} disabled={catalog.data && !catalog.data.enabled} onClick={function () { setCategory(k); setView('book'); }}>Book now</button>
+                  <button style={S.btn} disabled={catalog.data && !catalog.data.enabled} onClick={function () { setCategory(k); setPrefill(null); setView('book'); }}>Book now</button>
                 </div>
               );
             })}
           </div>
-          <RadarFinder onBook={function (k) { setCategory(k); setView('book'); }} />
           {catalog.data && catalog.data.pilot_cities && catalog.data.pilot_cities.length > 0 && (
             <p style={{ ...S.muted, marginTop: 12 }}>Now available in: <strong>{catalog.data.pilot_cities.map(function (c) { return c.charAt(0).toUpperCase() + c.slice(1); }).join(', ')}</strong>. More cities soon.</p>
           )}
@@ -97,7 +98,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       )}
 
       {view === 'book' && (!user ? needLogin('book a service') : catalog.data && (
-        <BookingForm user={user} category={category} catalog={catalog.data} onBack={function () { setView('home'); }} onDone={function (id) { setOpenId(id); setView('detail'); }} />
+        <BookingForm user={user} category={category} catalog={catalog.data} prefill={prefill} onBack={function () { setView('home'); }} onDone={function (id) { setOpenId(id); setView('detail'); }} />
       ))}
       {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
@@ -114,12 +115,13 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 }
 
 // ───────────────────────── booking form ─────────────────────────
-function BookingForm({ user, category, catalog, onBack, onDone }) {
+function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
+  const pre = prefill || {};
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
   const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
-  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
+  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: pre.city || defCity, state: pre.state || stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: pre.address || '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
   const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
-  const [loc, setLoc] = useState({ lat: null, lng: null, dest_lat: null, dest_lng: null });
+  const [loc, setLoc] = useState({ lat: pre.lat === undefined ? null : pre.lat, lng: pre.lng === undefined ? null : pre.lng, dest_lat: null, dest_lng: null });
   const [photos, setPhotos] = useState([]);
   const [est, setEst] = useState(null);
   const [opts, setOpts] = useState(null);
@@ -210,7 +212,7 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
         <Field label="Date"><input style={S.input} type="date" required min={today} value={f.scheduled_date} onChange={function (e) { set('scheduled_date', e.target.value); }} /></Field>
         <Field label="Preferred time"><input style={S.input} type="time" value={f.scheduled_time} onChange={function (e) { set('scheduled_time', e.target.value); }} /></Field>
         <Field label="Property type">
-          {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
+          {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : category === 'fumigation' ? ['Flat / apartment', 'Duplex / house', 'Office', 'Hotel / guest house', 'Shop / market stall', 'Restaurant / eatery', 'Warehouse / store', 'School', 'Church / mosque', 'Hospital / clinic', 'Land / plot', 'Farm', 'Estate / compound', 'Other'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
         </Field>
       </div>
 
@@ -247,10 +249,13 @@ function BookingForm({ user, category, catalog, onBack, onDone }) {
       )}
       {category !== 'moving' && (
         <div style={S.grid(180)}>
-          <Field label="Bedrooms / rooms"><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
-          <Field label="Bathrooms"><input style={S.input} type="number" min="0" max="30" value={d.bathrooms} onChange={function (e) { setDet('bathrooms', e.target.value); }} /></Field>
+          <Field label={category === 'fumigation' ? 'Rooms / units (0 for open land)' : 'Bedrooms / rooms'}><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
+          {category !== 'fumigation' && <Field label="Bathrooms"><input style={S.input} type="number" min="0" max="30" value={d.bathrooms} onChange={function (e) { setDet('bathrooms', e.target.value); }} /></Field>}
           <Field label="Approx. size (sqm)"><input style={S.input} type="number" min="0" value={d.size_sqm || ''} onChange={function (e) { setDet('size_sqm', e.target.value); }} /></Field>
           {category === 'cleaning' && <Field label="How often?">{sel('', [['once', 'Just once'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('frequency', v); }, d.frequency)}</Field>}
+          {category === 'fumigation' && /land|farm|estate|warehouse|hotel|school|hospital|church|restaurant/i.test(d.property_type || '') && (
+            <div style={{ gridColumn: '1 / -1', ...S.muted }}>For land, farms and large premises, choose "Request quotations" above so providers can price by size. Add the approximate area in sqm.</div>
+          )}
           {category === 'fumigation' && <Field label="Pest problem"><input style={S.input} value={d.pest_type || ''} onChange={function (e) { setDet('pest_type', e.target.value); }} placeholder="e.g. cockroaches in kitchen" /></Field>}
           {category === 'fumigation' && <Field label="How bad is it?">{sel('', [['low', 'Just starting'], ['medium', 'Noticeable'], ['high', 'Severe infestation']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('severity', v); }, d.severity)}</Field>}
         </div>
