@@ -130,7 +130,14 @@ function ProviderDetail({ id, onBack }) {
       </div>
       <div style={S.card}>
         <h3 style={S.h3}>Services and areas</h3>
-        <div style={{ fontSize: '0.82rem' }}>{p.svc_provider_services.map(function (s) { return <div key={s.id}>{s.subcategory_code.replace(/_/g, ' ')}: start {naira(s.base_price)}, unit {naira(s.unit_price)}{s.quote_only ? ' (quote only)' : ''}</div>; })}</div>
+        <div style={{ fontSize: '0.82rem' }}>{p.svc_provider_services.map(function (s) { return <div key={s.id}>{s.subcategory_code.replace(/_/g, ' ')}: start {naira(s.base_price)}, unit {naira(s.unit_price)}{s.quote_only ? ' (quote only)' : ''}{s.extras && (s.extras.electronics || s.extras.stairs || s.extras.heavy) ? ' · extras: electronics ' + naira(s.extras.electronics || 0) + ', stairs ' + naira(s.extras.stairs || 0) + ', heavy ' + naira(s.extras.heavy || 0) : ''}</div>; })}
+          {(p.svc_provider_routes || []).length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <strong>Route prices ({p.svc_provider_routes.length})</strong>
+              {p.svc_provider_routes.map(function (r) { return <div key={r.id} style={{ opacity: r.active === false ? 0.5 : 1 }}>🛣️ {r.from_area} → {r.to_area}{r.vehicle_type ? ' · ' + r.vehicle_type.replace(/_/g, ' ') : ' · any vehicle'}: <strong>{naira(r.price)}</strong>{r.active === false ? ' (off)' : ''}</div>; })}
+            </div>
+          )}
+        </div>
         <div style={{ fontSize: '0.82rem', marginTop: 6 }}>{p.svc_provider_areas.map(function (a) { return <div key={a.id}>📍 {a.city}, {a.state} · {a.radius_km} km {a.lat ? '· GPS set' : '· no GPS (city match only)'}</div>; })}</div>
       </div>
       <div style={S.card}>
@@ -167,7 +174,7 @@ function Bookings({ onOpen }) {
         return (
           <div key={b.id} style={{ ...S.card, cursor: 'pointer' }} onClick={function () { onOpen(b.id); }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div style={{ fontWeight: 800, color: NAVY }}>{CAT[b.category_id].icon} {b.ref} · {b.city}</div><Badge status={b.status} /></div>
-            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.pricing_mode} · {b.agreed_amount ? naira(b.agreed_amount) : naira(b.estimate_low) + ' - ' + naira(b.estimate_high)} · provider: {pr ? (pr.business_name || pr.full_name) : 'none yet'}</div>
+            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.pricing_mode}{b.chosen_provider_name ? ' · customer chose ' + b.chosen_provider_name : ''} · {b.agreed_amount ? naira(b.agreed_amount) : naira(b.estimate_low) + ' - ' + naira(b.estimate_high)} · provider: {pr ? (pr.business_name || pr.full_name) : 'none yet'}</div>
           </div>
         );
       })}
@@ -236,6 +243,7 @@ function BookingDetail({ id, onBack }) {
       {cancellable && <div style={S.card}><button style={S.btnDanger} onClick={function () { const why = window.prompt('Reason for cancelling this booking?'); if (why === null) return; const waive = window.confirm('Waive the cancellation fee and refund the customer in full?'); run(A('/bookings/' + id + '/cancel', 'POST', { reason: why, waive_fee: waive }), 'Booking cancelled.'); }}>Cancel booking</button></div>}
       <div style={S.card}>
         <h3 style={S.h3}>Providers asked ({d.offers.length}) and quotes ({d.quotes.length})</h3>
+        {d.chosen_provider && <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 8, fontSize: '0.84rem', marginBottom: 6 }}>⭐ <strong>Customer chose:</strong> {d.chosen_provider.name}{(function () { const o = d.offers.find(function (x) { return x.provider_id === d.chosen_provider.id; }); return o && o.proposed_amount ? ' · their price ' + naira(o.proposed_amount) : ''; })()}</div>}
         {d.offers.map(function (o) { return <div key={o.id} style={{ fontSize: '0.8rem' }}>{o.svc_providers ? (o.svc_providers.business_name || o.svc_providers.full_name) : o.provider_id} · {o.status} · {o.distance_km !== null ? o.distance_km + ' km' : 'city match'} · round {o.round}{o.proposed_amount ? ' · ' + naira(o.proposed_amount) : ''}</div>; })}
         {d.quotes.map(function (q) { return <div key={q.id} style={{ fontSize: '0.8rem' }}>Quote {naira(q.amount)} · {q.status} {q.message ? '· ' + q.message : ''}</div>; })}
       </div>
