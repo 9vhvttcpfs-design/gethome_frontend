@@ -8,6 +8,7 @@ import { CountryProvider, useCountry } from './context/CountryContext';
 import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
+import GethomeAgents from './features/staff/GethomeAgents';
 import { matchesCity } from './constants/cityAreas';
 import { gxSignupMeta, linkAttribution, attachAiSession } from './utils/growth';
 import { updateAdMobBanner } from './utils/admob';
@@ -6616,7 +6617,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   }
 
   var navItems = [
-    ['agents','Agents'],['listings','Listings'],['transactions','Transactions'],
+    ['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
     ['staff-payments','Staff Payments'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
@@ -7284,7 +7285,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {transactions.map(function(tx) {
-                      var commission = Math.round((parseFloat(tx.agency_fee) || 0) * COMMISSION_RATE);
+                      var isStaffTx = tx.is_staff_sale === true;
+                      var commission = isStaffTx ? (parseFloat(tx.commission_amount) || 0) : Math.round((parseFloat(tx.agency_fee) || 0) * COMMISSION_RATE);
                       var isPaying = markingPaid[tx.id];
                       return (
                         <div key={tx.id} style={{ ...cardStyle, padding: '13px 15px' }}>
@@ -7297,16 +7299,19 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '3px 16px', marginBottom: '10px', fontSize: '0.76rem' }}>
                             <p style={{ margin: 0, color: '#374151' }}>Sale Price: <strong style={{ color: '#0a2240' }}>{fmtNGN(tx.sale_price || tx.price)}</strong></p>
-                            <p style={{ margin: 0, color: '#374151' }}>Agent: <strong>{tx.agent_name || tx.full_name || '—'}</strong></p>
+                            <p style={{ margin: 0, color: '#374151' }}>Agent: <strong>{tx.agent_name || tx.agent?.full_name || tx.full_name || '—'}</strong>{isStaffTx && <span style={{ marginLeft: 6, fontSize: '0.62rem', backgroundColor: '#e0f2fe', color: '#075985', padding: '1px 7px', borderRadius: 10, fontWeight: 800 }}>GETHOME AGENT</span>}</p>
                             <p style={{ margin: 0, color: '#374151' }}>Email: <span style={{ color: '#64748b' }}>{tx.agent_email || tx.email || '—'}</span></p>
                             <p style={{ margin: 0, color: '#374151' }}>Bank: <span style={{ color: '#64748b' }}>{tx.bank_name || '—'} · {tx.account_number || '—'}</span></p>
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
                             <div>
-                              <p style={{ margin: '0 0 2px 0', fontSize: '0.68rem', color: '#64748b' }}>Commission (2.5% of agency fee)</p>
+                              <p style={{ margin: '0 0 2px 0', fontSize: '0.68rem', color: '#64748b' }}>{isStaffTx ? 'GetHome share (' + (100 - (parseFloat(tx.staff_split_pct) || 0)) + '% of agency fee)' : 'Commission (2.5% of agency fee)'}</p>
                               <p style={{ margin: 0, fontWeight: '800', color: '#166534', fontSize: '0.88rem' }}>{fmtNGN(commission)}</p>
+                              {isStaffTx && <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: '#b45309', fontWeight: 700 }}>Agent share ({tx.staff_split_pct}%): {fmtNGN(tx.staff_commission_amount)}{tx.staff_commission_paid ? ' · paid' : ' · owed'}</p>}
                             </div>
-                            {tx.commission_paid ? (
+                            {isStaffTx ? (
+                              <span style={{ fontSize: '0.66rem', color: '#64748b' }}>Pay the agent in the GetHome Agents tab</span>
+                            ) : tx.commission_paid ? (
                               <span style={{ fontSize: '0.68rem', backgroundColor: '#f0fff4', color: '#166534', border: '1.5px solid #86efac', padding: '3px 12px', borderRadius: '20px', fontWeight: '800' }}>COMMISSION PAID</span>
                             ) : (
                               <button onClick={function(){ handleMarkCommissionPaid(tx.id, tx.property_id || tx.id); }} disabled={isPaying}
@@ -9850,6 +9855,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             })()}
 
 {/* ── INBOX ── */}
+            {adminTab === 'gethome-agents' && <GethomeAgents />}
             {adminTab === 'outreach' && <OutreachCommandCentre />}
 
             {adminTab === 'inbox' && (
