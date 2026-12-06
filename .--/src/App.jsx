@@ -2192,7 +2192,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
   var isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   var { fmtCurrency, fmtListingPrice, activeCountry } = useCountry();
   const currentConfig = LOCAL_FEE_CONFIGS[activeCountry.name] || LOCAL_FEE_CONFIGS['Nigeria'];
-  const [addOns, setAddOns]                       = useState({ cleaning: false, relocation: false });
+  const [addOns, setAddOns]                       = useState({ cleaning: false, relocation: false, fumigation: false });
   const [hoveredService, setHoveredService]         = useState(null);
   const [inspectionMode, setInspectionMode]         = useState('whatsapp');
   const [paymentStatus, setPaymentStatus]           = useState('idle');
@@ -2238,7 +2238,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
     setInspCustomerPhone('');
     setInspBookingLoading(false);
   };
-  useEffect(function() { setAddOns({ cleaning: false, relocation: false }); setPaymentStatus('idle'); setInspectionMode('whatsapp'); setAuthWall(null); setMediaIndex(0); setLightboxOpen(false); setStayDays(1); setDescExpanded(false); setDepositSubmitting(false); setDepositDone(false); setDepositRef(''); setPaymentMethod(null); setShowBankDetails(false); setShowAgentPhoto(false); closeInspectionModal(); }, [property?.id]);
+  useEffect(function() { setAddOns({ cleaning: false, relocation: false, fumigation: false }); setPaymentStatus('idle'); setInspectionMode('whatsapp'); setAuthWall(null); setMediaIndex(0); setLightboxOpen(false); setStayDays(1); setDescExpanded(false); setDepositSubmitting(false); setDepositDone(false); setDepositRef(''); setPaymentMethod(null); setShowBankDetails(false); setShowAgentPhoto(false); closeInspectionModal(); }, [property?.id]);
   // Fetch the dynamic, per-property fee breakdown from the backend when the
   // modal opens. Falls back silently to the client-side calculation below.
   useEffect(function() {
@@ -2716,10 +2716,11 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: isMobile ? '11px 14px' : '13px 18px', backgroundColor: '#f0fff4', borderTop: '2px solid #86efac' }}><span style={{ fontSize: isMobile ? '0.82rem' : '0.9rem', fontWeight: '800', color: '#0a2240' }}>{isShortlet ? 'Total Stay Amount' : 'Total Move-In Amount'}</span><span style={{ fontSize: isMobile ? '0.9rem' : '1rem', fontWeight: '900', color: '#27ae60' }}>{fmtListingPrice(isShortlet ? shortletGrandTotal : grandTotal)}</span></div>
           </div>
           <div style={{ marginBottom: '16px' }}>
-            <p style={{ margin: '0 0 12px 0', fontWeight: '700', fontSize: '0.86rem', color: '#0a2240' }}>Optional Move-In Services <span style={{ color: '#94a3b8', fontWeight: '400' }}>(WhatsApp quote)</span></p>
+            <p style={{ margin: '0 0 12px 0', fontWeight: '700', fontSize: '0.86rem', color: '#0a2240' }}>Optional Move-In Services <span style={{ color: '#94a3b8', fontWeight: '400' }}>(book through GetHome Services)</span></p>
             {[
               { key: 'cleaning',   label: 'Professional Deep Cleaning', sub: 'Full post-construction or pre-move-in scrub' },
-              { key: 'relocation', label: 'Relocation and Haulage',     sub: 'Packing crew, moving truck and safe transport' }
+              { key: 'relocation', label: 'Relocation and Haulage',     sub: 'Packing crew, moving truck and safe transport' },
+              { key: 'fumigation', label: 'Fumigation and Pest Control', sub: 'Qualified, permitted fumigators for the property' }
             ].map(function(a) {
               var isChecked = addOns[a.key];
               var isHovered = hoveredService === a.key;
@@ -2740,10 +2741,13 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                   {isChecked && (
                     <button onClick={function(e) {
                       e.stopPropagation();
-                      var msg = encodeURIComponent('Hello GetHome, I need a quote for *' + a.label + '* at: ' + property.title + ', ' + property.location);
-                      window.open('https://wa.me/' + WHATSAPP_NUMBER + '?text=' + msg, '_blank');
-                    }} style={{ backgroundColor: '#25D366', color: '#fff', border: 'none', borderRadius: '8px', padding: '6px 12px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', marginLeft: '8px', flexShrink: 0 }}>
-                      Get Quote
+                      // Opens the GetHome Services booking form for this service, with the property's address filled in.
+                      try { window.sessionStorage.setItem('gh_svc_book', JSON.stringify({ category: a.key === 'relocation' ? 'moving' : a.key, address: property.location || '', title: property.title || '' })); } catch (err) { /* storage blocked */ }
+                      onClose();
+                      window.dispatchEvent(new CustomEvent('gethome-goto-services'));
+                      window.dispatchEvent(new CustomEvent('gethome-svc-book'));
+                    }} style={{ backgroundColor: '#27ae60', color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '0.78rem', fontWeight: '800', cursor: 'pointer', marginLeft: '8px', flexShrink: 0 }}>
+                      Book now
                     </button>
                   )}
                 </div>
@@ -17215,6 +17219,12 @@ function AppContent() {
       window.history.pushState({ tab: tab }, '', url);
     } catch(e) {}
   }, []);
+  // A "Book now" button in a property's fee breakdown asks for the Services tab.
+  useEffect(function() {
+    function go() { navigateTab('services'); }
+    window.addEventListener('gethome-goto-services', go);
+    return function() { window.removeEventListener('gethome-goto-services', go); };
+  }, [navigateTab]);
   const updateSearch = function(q) {
     setSearchQuery(q);
     try {

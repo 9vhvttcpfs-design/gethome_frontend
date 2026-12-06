@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo, Field } from './shared';
 import LocationFields from './LocationFields';
-import { canonicalState, STATE_CENTERS } from './nigeria';
+import { canonicalState, STATE_CENTERS, countryOfState } from './nigeria';
 
 // Animated GPS radar. The sweep and pulsing rings are decoration; the dots are REAL, currently-online verified providers
 // whose coverage reaches the point, placed by their true approximate distance and compass direction (north is up).
@@ -116,6 +116,7 @@ export default function RadarFinder({ onBook, first }) {
   function useTyped() {
     if (!manual.state) { setErr('Choose a state first.'); return; }
     setErr(''); setBusy(true);
+    const cc = countryOfState(manual.state) || 'NG';
     const tries = [[manual.area, manual.city, manual.state === 'FCT' ? 'Abuja' : manual.state].filter(Boolean).join(', '), [manual.city, manual.state === 'FCT' ? 'Abuja' : manual.state].filter(Boolean).join(', ')];
     const uniq = tries.filter(function (t, i) { return t.length >= 3 && tries.indexOf(t) === i; });
     (function next(i) {
@@ -124,7 +125,7 @@ export default function RadarFinder({ onBook, first }) {
         if (c) { setPos({ lat: c[0], lng: c[1], city: manual.city, state: manual.state, address: manual.area || '' }); setBusy(false); } else { setErr('We could not find that place. Try a nearby area or landmark.'); setBusy(false); }
         return;
       }
-      api('/geocode?q=' + encodeURIComponent(uniq[i] + ', Nigeria')).then(function (r) {
+      api('/geocode?country=' + cc.toLowerCase() + '&q=' + encodeURIComponent(uniq[i] + (cc === 'GH' ? ', Ghana' : ', Nigeria'))).then(function (r) {
         if (r && r.length) setPos({ lat: r[0].lat, lng: r[0].lng, city: manual.city || r[0].city || '', state: manual.state, address: manual.area ? [manual.area, manual.city].filter(Boolean).join(', ') : (r[0].label || '') }), setBusy(false);
         else next(i + 1);
       }).catch(function (e) { setErr(e.message); setBusy(false); });

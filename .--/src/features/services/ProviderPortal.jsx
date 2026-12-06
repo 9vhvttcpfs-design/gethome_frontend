@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, HEAVY_LABELS, CLEAN_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, HEAVY_LABELS, CLEAN_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
-import { canonicalState, STATE_CENTERS } from './nigeria';
+import { canonicalState, STATE_CENTERS, countryOfState } from './nigeria';
 
 // Provider side of GetHome Services. Same GetHome login; one provider profile per category.
 const DOC_LABEL = { id: 'Government ID', drivers_licence: "Driver's licence", vehicle_papers: 'Vehicle papers / ownership', insurance: 'Insurance', permit: 'Fumigation permit / licence', business_reg: 'Business registration (CAC)', certificate: 'Qualification certificate', reference: 'Reference letter', other: 'Other' };
@@ -26,7 +26,7 @@ export default function ProviderPortal({ catalog, banks, startCategory }) {
   const list = data.providers;
   if (registering || !list.length) {
     const have = list.map(function (p) { return p.category_id; });
-    return <Register wanted={wanted} catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
+    return <Register known={data.known_identity} wanted={wanted} catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
   }
   const current = list.find(function (p) { return p.id === sel; }) || list[0];
   const remaining = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return list.every(function (p) { return p.category_id !== c; }); });
@@ -44,10 +44,10 @@ export default function ProviderPortal({ catalog, banks, startCategory }) {
 }
 
 // ───────────────────────── registration / profile form ─────────────────────────
-function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel, edit, commission }) {
+function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel, edit, commission, known }) {
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
-  const [f, setF] = useState(Object.assign({ business_name: '', full_name: '', phone: '', id_type: 'NIN', id_number: '', base_city: 'Abuja', base_state: 'FCT', base_lat: '', base_lng: '', team_size: 1, max_jobs_per_day: category === 'moving' ? 1 : 3,
-    equipment: '', experience: '', references_text: '', safety_procedures: '', approved_products: '', prep_instructions: '', business_reg_no: '', bank_name: '', bank_code: '', account_number: '', account_name: '' }, initial || {}));
+  const [f, setF] = useState(Object.assign({ business_name: '', full_name: '', phone: '', id_type: (known && known.id_type) || 'NIN', id_number: (known && known.id_number) || '', base_city: 'Abuja', base_state: 'FCT', base_lat: '', base_lng: '', team_size: 1, max_jobs_per_day: category === 'moving' ? 1 : 3,
+    equipment: '', experience: '', references_text: '', safety_procedures: '', approved_products: '', prep_instructions: '', business_reg_no: (known && known.cac_number) || '', bank_name: '', bank_code: '', account_number: '', account_name: '' }, initial || {}));
   const [services, setServices] = useState((initial && initial.svc_provider_services) ? initial.svc_provider_services.map(function (x) { return Object.assign({}, x); }) : []);
   const [areas, setAreas] = useState((initial && initial.svc_provider_areas && initial.svc_provider_areas.length) ? initial.svc_provider_areas.map(function (x) { return Object.assign({}, x); }) : [{ city: 'Abuja', state: 'FCT', radius_km: 25, lat: '', lng: '' }]);
   const [routes, setRoutes] = useState((initial && initial.svc_provider_routes) ? initial.svc_provider_routes.map(function (x) { return Object.assign({}, x); }) : []);
@@ -55,8 +55,14 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
-  const band = catalog.price_bands[category] || {};
-  const unitLabel = category === 'moving' ? 'Price per km (₦)' : 'Price per room (₦)';
+  setCurrency(currencyOfState(f.base_state));
+  const isGH = currencyOfState(f.base_state) === 'GHS';
+  const cs = currencySymbol();
+  const [ghOpts, setGhOpts] = useState(null);
+  useEffect(function () { if (isGH && !ghOpts) api('/payout-options/gh').then(setGhOpts).catch(function () { setGhOpts({ mobile_money: [], banks: [] }); }); }, [isGH, ghOpts]);
+  const bankList = isGH ? (ghOpts ? ghOpts.mobile_money.concat(ghOpts.banks) : []) : banks;
+  const band = ((isGH && catalog.price_bands_gh) ? catalog.price_bands_gh : catalog.price_bands)[category] || {};
+  const unitLabel = category === 'moving' ? 'Price per km (' + cs + ')' : 'Price per room (' + cs + ')';
   const lo = band.min_per_km || band.min_per_room, hi = band.max_per_km || band.max_per_room;
   const toggleSvc = function (code) {
     setServices(function (cur) { return cur.some(function (x) { return x.subcategory_code === code; }) ? cur.filter(function (x) { return x.subcategory_code !== code; }) : cur.concat([{ subcategory_code: code, base_price: '', unit_price: '', quote_only: false, active: true }]); });
@@ -77,8 +83,8 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           <Field label="Your full name"><input style={S.input} required value={f.full_name} onChange={function (e) { set('full_name', e.target.value); }} /></Field>
           <Field label="Business name (if any)"><input style={S.input} value={f.business_name || ''} onChange={function (e) { set('business_name', e.target.value); }} /></Field>
           <Field label="Phone number"><input style={S.input} required value={f.phone} onChange={function (e) { set('phone', e.target.value); }} /></Field>
-          {!edit && <Field label="ID type"><select style={S.input} value={f.id_type} onChange={function (e) { set('id_type', e.target.value); }}>{['NIN', "Driver's licence", "Voter's card", 'International passport'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>}
-          {!edit && <Field label="ID number"><input style={S.input} required value={f.id_number} onChange={function (e) { set('id_number', e.target.value); }} /></Field>}
+          {!edit && <Field label="ID type"><select style={S.input} value={f.id_type} onChange={function (e) { set('id_type', e.target.value); }}>{['NIN', 'Ghana Card', "Driver's licence", "Voter's card", 'International passport'].map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>}
+          {!edit && <Field label="ID number" hint={known && known.id_number ? 'Filled in from your GetHome ' + (known.agent_type === 'agency' ? 'agency' : 'agent') + ' registration, so you do not need to type it again.' : undefined}><input style={S.input} required value={f.id_number} onChange={function (e) { set('id_number', e.target.value); }} /></Field>}
           <Field label="Team size"><input style={S.input} type="number" min="1" value={f.team_size} onChange={function (e) { set('team_size', e.target.value); }} /></Field>
           <Field label="Jobs you can do per day"><input style={S.input} type="number" min="1" value={f.max_jobs_per_day} onChange={function (e) { set('max_jobs_per_day', e.target.value); }} /></Field>
         </div>
@@ -90,7 +96,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
       <div style={S.card}>
         <h3 style={S.h3}>Services and prices</h3>
-        <div style={S.muted}>Choose what you offer. Your price must be inside GetHome's approved range (₦{lo} to ₦{hi}), or tick "quotation only" to price each job yourself. GetHome keeps {commission}% of each completed job.</div>
+        <div style={S.muted}>Choose what you offer. Your price must be inside GetHome's approved range ({cs}{lo} to {cs}{hi}), or tick "quotation only" to price each job yourself. GetHome keeps {commission}% of each completed job.</div>
         {subs.map(function (s) {
           const idx = services.findIndex(function (x) { return x.subcategory_code === s.code; });
           const on = idx !== -1, row = services[idx] || {};
@@ -100,13 +106,13 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
               {on && (
                 <>
                 <div style={{ ...S.grid(150), marginTop: 6 }}>
-                  <Field label="Starting price (₦)"><input style={S.input} type="number" min="0" value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
+                  <Field label={'Starting price (' + cs + ')'}><input style={S.input} type="number" min="0" value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
                   <Field label={unitLabel}><input style={S.input} type="number" min="0" value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
                   <label style={{ fontSize: '0.8rem', paddingTop: 28 }}><input type="checkbox" checked={!!row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'quote_only', e.target.checked); }} /> Quotation only</label>
                 </div>
                 {category === 'moving' && !row.quote_only && (
                   <div style={{ ...S.grid(150), marginTop: 4 }}>
-                    {[['electronics', 'Fridge / electronics extra (₦)'], ['stairs', 'Stairs / no lift extra (₦)'], ['heavy', 'Heavy items extra (₦)']].map(function (x) {
+                    {[['electronics', 'Fridge / electronics extra (' + cs + ')'], ['stairs', 'Stairs / no lift extra (' + cs + ')'], ['heavy', 'Heavy items extra (' + cs + ')']].map(function (x) {
                       return <Field key={x[0]} label={x[1]}><input style={S.input} type="number" min="0" value={(row.extras || {})[x[0]] || ''} onChange={function (e) { upd(services, setServices, idx, 'extras', Object.assign({}, row.extras || {}, { [x[0]]: e.target.value })); }} /></Field>;
                     })}
                   </div>
@@ -127,7 +133,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
             <div key={i} style={{ ...S.grid(130), alignItems: 'end', borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
               <LocationFields state={a.state || ''} city={a.city || ''} onChange={function (v) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { state: v.state, city: v.city }) : x; }); }); }} />
               <Field label="Radius (km)"><input style={S.input} type="number" min="1" max="200" value={a.radius_km} onChange={function (e) { upd(areas, setAreas, i, 'radius_km', e.target.value); }} /></Field>
-              <div style={{ gridColumn: '1 / -1' }}><MapPicker label={'Centre of area ' + (i + 1) + ' (search or tap the map)'} height={260} center={STATE_CENTERS[canonicalState(a.state)] || null} value={{ lat: a.lat === '' ? null : a.lat, lng: a.lng === '' ? null : a.lng }} placeholder="Search your base, estate or landmark"
+              <div style={{ gridColumn: '1 / -1' }}><MapPicker label={'Centre of area ' + (i + 1) + ' (search or tap the map)'} height={260} center={STATE_CENTERS[canonicalState(a.state)] || null} country={countryOfState(a.state)} value={{ lat: a.lat === '' ? null : a.lat, lng: a.lng === '' ? null : a.lng }} placeholder="Search your base, estate or landmark"
                 onPick={function (r) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: r.lat, lng: r.lng, city: r.city || x.city, state: canonicalState(r.state) || r.state || x.state }) : x; }); }); }} /></div>
               {areas.length > 1 && <button type="button" style={S.btnGhost} onClick={function () { setAreas(areas.filter(function (_, j) { return j !== i; })); }}>Remove</button>}
             </div>
@@ -150,9 +156,9 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
                   <Field label="Length (m)"><input style={S.input} type="number" step="0.1" value={v.length_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'length_m', e.target.value); }} /></Field>
                   <Field label="Width (m)"><input style={S.input} type="number" step="0.1" value={v.width_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'width_m', e.target.value); }} /></Field>
                   <Field label="Height (m)"><input style={S.input} type="number" step="0.1" value={v.height_m || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'height_m', e.target.value); }} /></Field>
-                  <Field label="Loading/unloading fee (₦)"><input style={S.input} type="number" value={v.load_unload_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'load_unload_fee', e.target.value); }} /></Field>
-                  <Field label="Extra worker fee (₦ each)"><input style={S.input} type="number" value={v.extra_worker_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'extra_worker_fee', e.target.value); }} /></Field>
-                  <Field label="Packing fee (₦)"><input style={S.input} type="number" value={v.packing_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'packing_fee', e.target.value); }} /></Field>
+                  <Field label={'Loading/unloading fee (' + cs + ')'}><input style={S.input} type="number" value={v.load_unload_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'load_unload_fee', e.target.value); }} /></Field>
+                  <Field label={'Extra worker fee (' + cs + ' each)'}><input style={S.input} type="number" value={v.extra_worker_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'extra_worker_fee', e.target.value); }} /></Field>
+                  <Field label={'Packing fee (' + cs + ')'}><input style={S.input} type="number" value={v.packing_fee || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'packing_fee', e.target.value); }} /></Field>
                 </div>
                 <Field label="Insurance details"><input style={S.input} value={v.insurance_details || ''} onChange={function (e) { upd(vehicles, setVehicles, i, 'insurance_details', e.target.value); }} /></Field>
                 <FilePicker label="Vehicle photos" purpose="vehicle" max={4} paths={v.photo_paths || []} onChange={function (p) { upd(vehicles, setVehicles, i, 'photo_paths', p); }} />
@@ -167,7 +173,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
       {category === 'moving' && (
         <div style={S.card}>
           <h3 style={S.h3}>Your price for specific routes</h3>
-          <div style={S.muted}>Optional. Set your own price for a route, for example Kuje to Lugbe ₦14,000 and Kuje to Guzape ₦21,000. When a customer's pickup and destination match, this price is used instead of the per-km price. Use the area names customers will see (Kuje, Lugbe, Guzape…).</div>
+          <div style={S.muted}>Optional. Set your own price for a route, for example Kuje to Lugbe {cs}14,000 and Kuje to Guzape {cs}21,000. When a customer's pickup and destination match, this price is used instead of the per-km price. Use the area names customers will see (Kuje, Lugbe, Guzape…).</div>
           {routes.map(function (r, i) {
             return (
               <div key={i} style={{ borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
@@ -175,7 +181,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
                   <Field label="From (pickup area)"><input style={S.input} value={r.from_area || ''} onChange={function (e) { upd(routes, setRoutes, i, 'from_area', e.target.value); }} placeholder="Kuje" /></Field>
                   <Field label="To (destination area)"><input style={S.input} value={r.to_area || ''} onChange={function (e) { upd(routes, setRoutes, i, 'to_area', e.target.value); }} placeholder="Lugbe" /></Field>
                   <Field label="Vehicle (optional)"><select style={S.input} value={r.vehicle_type || ''} onChange={function (e) { upd(routes, setRoutes, i, 'vehicle_type', e.target.value); }}><option value="">Any of my vehicles</option>{catalog.vehicle_types.map(function (v) { return <option key={v.code} value={v.code}>{v.name}</option>; })}</select></Field>
-                  <Field label="Your price (₦)"><input style={S.input} type="number" min="1" value={r.price || ''} onChange={function (e) { upd(routes, setRoutes, i, 'price', e.target.value); }} /></Field>
+                  <Field label={'Your price (' + cs + ')'}><input style={S.input} type="number" min="1" value={r.price || ''} onChange={function (e) { upd(routes, setRoutes, i, 'price', e.target.value); }} /></Field>
                 </div>
                 <Advice category="moving" sub={(services[0] || {}).subcategory_code || ''} city={f.base_city} from={r.from_area} to={r.to_area} vehicle={r.vehicle_type} />
                 <button type="button" style={{ ...S.btnGhost, marginTop: 6 }} onClick={function () { setRoutes(routes.filter(function (_, j) { return j !== i; })); }}>Remove route</button>
@@ -197,10 +203,10 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
       {edit && (
         <div style={S.card}>
-          <h3 style={S.h3}>Bank account for payouts</h3>
+          <h3 style={S.h3}>{isGH ? 'Mobile money or bank account for payouts' : 'Bank account for payouts'}</h3>
           <div style={S.grid(220)}>
-            <Field label="Bank"><select style={S.input} value={f.bank_code || ''} onChange={function (e) { const b = banks.find(function (x) { return x.code === e.target.value; }); set('bank_code', e.target.value); set('bank_name', b ? b.name : ''); }}><option value="">Choose bank…</option>{banks.map(function (b) { return <option key={b.code} value={b.code}>{b.name}</option>; })}</select></Field>
-            <Field label="Account number"><input style={S.input} maxLength={10} value={f.account_number || ''} onChange={function (e) { set('account_number', e.target.value.replace(/\D/g, '')); }} /></Field>
+            <Field label={isGH ? 'Mobile money / bank' : 'Bank'}><select style={S.input} value={f.bank_code || ''} onChange={function (e) { const b = bankList.find(function (x) { return x.code === e.target.value; }); set('bank_code', e.target.value); set('bank_name', b ? b.name : ''); }}><option value="">{isGH ? 'Choose mobile money or bank…' : 'Choose bank…'}</option>{bankList.map(function (b) { return <option key={b.code} value={b.code}>{b.name}</option>; })}</select></Field>
+            <Field label={isGH ? 'Mobile money number or account number' : 'Account number'}><input style={S.input} maxLength={isGH ? 16 : 10} value={f.account_number || ''} onChange={function (e) { set('account_number', e.target.value.replace(/\D/g, '')); }} /></Field>
             <Field label="Account name"><input style={S.input} value={f.account_name || ''} onChange={function (e) { set('account_name', e.target.value); }} /></Field>
           </div>
         </div>
@@ -210,7 +216,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   );
 }
 
-function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, commission }) {
+function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, commission, known }) {
   const open = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return taken.indexOf(c) === -1; });
   const [category, setCategory] = useState(open.indexOf(wanted) !== -1 ? wanted : open[0]);
   const [alsoFum, setAlsoFum] = useState(false);
@@ -286,13 +292,14 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
           <Field label="What customers must do before you arrive (shown to them)"><textarea style={{ ...S.input, minHeight: 70 }} value={fum.prep_instructions} onChange={function (e) { setFumField('prep_instructions', e.target.value); }} /></Field>
         </div>
       )}
-      <ProviderForm key={category} catalog={catalog} banks={banks} category={category} onSubmit={submit} submitLabel="Submit registration" commission={commission} />
+      <ProviderForm key={category} known={known} catalog={catalog} banks={banks} category={category} onSubmit={submit} submitLabel="Submit registration" commission={commission} />
     </div>
   );
 }
 
 // ───────────────────────── dashboard ─────────────────────────
 function Dashboard({ provider: p, catalog, banks, required, commission, reloadProvider }) {
+  setCurrency(currencyOfState(p.base_state));
   const [tab, setTab] = useState('overview');
   const [msg, setMsg] = useState(null);
   const jobs = useLoad(function () { return api('/providers/' + p.id + '/jobs'); }, [p.id]);
@@ -361,6 +368,8 @@ function Dashboard({ provider: p, catalog, banks, required, commission, reloadPr
 }
 
 function JobCard({ job: j, provider: p, kind, commission, onChange }) {
+  setCurrency(currencyOfState(p.base_state));
+  const cs = currencySymbol();
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState({ amount: '', eta: '', message: '' });
@@ -466,7 +475,7 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
         <div style={{ marginTop: 10 }}>
           {j.my_quote ? <div style={{ fontWeight: 700, color: DARK }}>You quoted {naira(j.my_quote.amount)}. Waiting for the customer.</div> : null}
           <div style={S.grid(150)}>
-            <Field label="Your price (₦)"><input style={S.input} type="number" min="1" value={quote.amount} onChange={function (e) { setQuote({ ...quote, amount: e.target.value }); }} /></Field>
+            <Field label={'Your price (' + cs + ')'}><input style={S.input} type="number" min="1" value={quote.amount} onChange={function (e) { setQuote({ ...quote, amount: e.target.value }); }} /></Field>
             <Field label="When can you come?"><input style={S.input} value={quote.eta} onChange={function (e) { setQuote({ ...quote, eta: e.target.value }); }} placeholder="e.g. 8am on the day" /></Field>
           </div>
           <Field label="Message to customer"><input style={S.input} value={quote.message} onChange={function (e) { setQuote({ ...quote, message: e.target.value }); }} /></Field>

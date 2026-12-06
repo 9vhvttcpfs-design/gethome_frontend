@@ -374,6 +374,12 @@ function Finance() {
   );
 }
 
+// Starting point for the Ghana (cedi) price rules, shown when none have been saved yet. Values are in GHS.
+const GHS_RULES_START = { moving: { base: 200, per_km: 5, min_per_km: 2, max_per_km: 15, load_unload: 100, extra_worker: 50, packing: 120, estimate_spread_pct: 20,
+  vehicle_multiplier: { small_van: 1, pickup: 1.2, small_truck: 1.8, medium_truck: 2.6, large_truck: 3.6, heavy_truck: 5 } },
+  cleaning: { base: 150, per_room: 50, min_per_room: 20, max_per_room: 200, frequency_discount_pct: 10, estimate_spread_pct: 25 },
+  fumigation: { base: 200, per_room: 45, min_per_room: 20, max_per_room: 160, estimate_spread_pct: 25, severity_multiplier: { low: 1, medium: 1.3, high: 1.7 } } };
+
 function Config() {
   const { data, error, reload } = useLoad(function () { return A('/config'); }, []);
   const [v, setV] = useState(null);
@@ -382,7 +388,7 @@ function Config() {
     if (!data) return;
     const s = data.settings;
     setV({ svc_enabled: s.enabled, svc_commission_pct: s.commission_pct, svc_booking_fee: s.booking_fee || 0, svc_radius_steps_km: s.radius_steps.join(','), svc_accept_window_minutes: s.accept_window_minutes, svc_quote_window_hours: s.quote_window_hours,
-      svc_auto_confirm_hours: s.auto_confirm_hours, svc_min_payout: s.min_payout, svc_pilot_cities: s.pilot_cities.join(', '),
+      svc_auto_confirm_hours: s.auto_confirm_hours, svc_min_payout: s.min_payout, svc_booking_fee_gh: s.booking_fee_gh || 0, svc_min_payout_gh: s.min_payout_gh, svc_price_rules_gh: JSON.stringify(Object.keys(s.price_rules_gh || {}).length ? s.price_rules_gh : GHS_RULES_START, null, 2), svc_pilot_cities: s.pilot_cities.join(', '),
       svc_cancel_policy: JSON.stringify(Object.assign({ free_before_hours: 24, late_fee_pct: 10, en_route_fee_pct: 50 }, s.cancel_policy), null, 2), svc_price_rules: JSON.stringify(s.price_rules, null, 2), svc_templates: JSON.stringify(s.templates || {}, null, 2) });
   }, [data]);
   if (error) return <Msg m={{ err: true, text: error }} />;
@@ -395,13 +401,15 @@ function Config() {
       <div style={S.card}>
         <h3 style={S.h3}>Commission and matching</h3>
         <div style={S.grid(210)}>
-          <Field label="Customer service fee (₦ per booking)" hint="Added on top of the job price at payment and kept by GetHome. Not part of the provider's earnings or commission. Set 0 to turn off."><input style={S.input} type="number" min="0" max="100000" step="50" value={v.svc_booking_fee} onChange={function (e) { set('svc_booking_fee', e.target.value); }} /></Field>
+          <Field label="Nigeria: customer service fee (₦ per booking)" hint="Added on top of the job price at payment and kept by GetHome. Not part of the provider's earnings or commission. Set 0 to turn off."><input style={S.input} type="number" min="0" max="100000" step="50" value={v.svc_booking_fee} onChange={function (e) { set('svc_booking_fee', e.target.value); }} /></Field>
           <Field label="GetHome commission (%)" hint="The provider receives the rest. Applies to bookings paid after you save."><input style={S.input} type="number" min="0" max="100" step="0.5" value={v.svc_commission_pct} onChange={function (e) { set('svc_commission_pct', e.target.value); }} /></Field>
           <Field label="Search radius steps (km)" hint="Comma separated, e.g. 5,10,20"><input style={S.input} value={v.svc_radius_steps_km} onChange={function (e) { set('svc_radius_steps_km', e.target.value); }} /></Field>
           <Field label="Provider acceptance window (minutes)"><input style={S.input} type="number" min="1" value={v.svc_accept_window_minutes} onChange={function (e) { set('svc_accept_window_minutes', e.target.value); }} /></Field>
           <Field label="Quotation window (hours)"><input style={S.input} type="number" min="1" value={v.svc_quote_window_hours} onChange={function (e) { set('svc_quote_window_hours', e.target.value); }} /></Field>
           <Field label="Auto-confirm a finished job after (hours)"><input style={S.input} type="number" min="1" value={v.svc_auto_confirm_hours} onChange={function (e) { set('svc_auto_confirm_hours', e.target.value); }} /></Field>
-          <Field label="Minimum withdrawal (₦)"><input style={S.input} type="number" min="0" value={v.svc_min_payout} onChange={function (e) { set('svc_min_payout', e.target.value); }} /></Field>
+          <Field label="Nigeria: minimum withdrawal (₦)"><input style={S.input} type="number" min="0" value={v.svc_min_payout} onChange={function (e) { set('svc_min_payout', e.target.value); }} /></Field>
+          <Field label="Ghana: customer service fee (GH₵ per booking)" hint="Charged in cedis to customers in Ghana regions. 0 = off."><input style={S.input} type="number" min="0" value={v.svc_booking_fee_gh} onChange={function (e) { set('svc_booking_fee_gh', e.target.value); }} /></Field>
+          <Field label="Ghana: minimum withdrawal (GH₵)"><input style={S.input} type="number" min="0" value={v.svc_min_payout_gh} onChange={function (e) { set('svc_min_payout_gh', e.target.value); }} /></Field>
           <Field label="Pilot cities (empty = everywhere)" hint="Comma separated. Customers elsewhere see a coming-soon message."><input style={S.input} value={v.svc_pilot_cities} onChange={function (e) { set('svc_pilot_cities', e.target.value); }} /></Field>
           <Field label="Taking bookings"><select style={S.input} value={String(v.svc_enabled)} onChange={function (e) { set('svc_enabled', e.target.value === 'true'); }}><option value="true">Yes</option><option value="false">Paused</option></select></Field>
         </div>
@@ -415,6 +423,11 @@ function Config() {
         <h3 style={S.h3}>Pricing rules (JSON)</h3>
         <div style={S.muted}>Platform base prices and the band providers must price inside (min_per_km / max_per_km, min_per_room / max_per_room), vehicle multipliers and fees used for estimates and instant bookings.</div>
         <textarea style={{ ...S.input, minHeight: 240, fontFamily: 'monospace' }} value={v.svc_price_rules} onChange={function (e) { set('svc_price_rules', e.target.value); }} />
+      </div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Ghana pricing rules in cedis (JSON)</h3>
+        <div style={S.muted}>Same structure as above but every amount is in GH₵. Used for customers and providers in Ghana regions. Nothing is converted from naira.</div>
+        <textarea style={{ ...S.input, minHeight: 240, fontFamily: 'monospace' }} value={v.svc_price_rules_gh} onChange={function (e) { set('svc_price_rules_gh', e.target.value); }} />
       </div>
       <div style={S.card}>
         <h3 style={S.h3}>Notification templates (JSON, optional)</h3>

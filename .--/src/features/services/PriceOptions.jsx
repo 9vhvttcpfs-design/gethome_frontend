@@ -1,4 +1,4 @@
-import { S, DARK, GREEN, GOLD, NAVY, naira } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, naira, setCurrency } from './shared';
 
 // Compare providers by their own price for this exact job. The cheapest is preselected ("Best price"); the customer
 // can pick anyone else. Nothing is assigned until the customer confirms.
@@ -6,6 +6,7 @@ export const optKey = function (o) { return o.provider_id + ':' + (o.vehicle_id 
 
 export default function PriceOptions({ data, value, onChange, }) {
   if (!data) return null;
+  setCurrency(data.currency);
   if (!data.options.length) return <p style={S.muted}>No provider can give an instant price for this job right now. Try another date or time, or request quotations instead.</p>;
   return (
     <div>

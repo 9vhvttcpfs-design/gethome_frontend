@@ -40,9 +40,40 @@ export const NG_LOCATIONS = {
 };
 export const NG_STATES = Object.keys(NG_LOCATIONS);
 
+// Ghana's 16 regions with their main cities and towns.
+export const GH_LOCATIONS = {
+  'Greater Accra': ['Accra', 'Tema', 'Madina', 'Ashaiman', 'Teshie', 'Nungua', 'Dansoman', 'Adenta', 'Dome', 'Amasaman'],
+  'Ashanti': ['Kumasi', 'Obuasi', 'Ejisu', 'Konongo', 'Mampong', 'Bekwai', 'Offinso'],
+  'Western': ['Takoradi', 'Sekondi', 'Tarkwa', 'Axim', 'Prestea', 'Half Assini'],
+  'Central': ['Cape Coast', 'Kasoa', 'Winneba', 'Mankessim', 'Elmina', 'Swedru', 'Dunkwa-on-Offin'],
+  'Eastern': ['Koforidua', 'Nkawkaw', 'Suhum', 'Akim Oda', 'Nsawam', 'Aburi', 'Akosombo'],
+  'Volta': ['Ho', 'Hohoe', 'Keta', 'Aflao', 'Sogakope', 'Kpando'],
+  'Northern': ['Tamale', 'Yendi', 'Savelugu', 'Bimbilla'],
+  'Upper East': ['Bolgatanga', 'Bawku', 'Navrongo', 'Zebilla'],
+  'Upper West': ['Wa', 'Tumu', 'Lawra', 'Jirapa'],
+  'Bono': ['Sunyani', 'Berekum', 'Dormaa Ahenkro', 'Wenchi'],
+  'Bono East': ['Techiman', 'Kintampo', 'Atebubu', 'Nkoranza'],
+  'Ahafo': ['Goaso', 'Bechem', 'Duayaw Nkwanta', 'Kenyasi'],
+  'Western North': ['Sefwi Wiawso', 'Bibiani', 'Enchi', 'Juaboso'],
+  'Oti': ['Dambai', 'Nkwanta', 'Jasikan', 'Kadjebi'],
+  'Savannah': ['Damongo', 'Bole', 'Salaga', 'Buipe'],
+  'North East': ['Nalerigu', 'Walewale', 'Gambaga', 'Chereponi'],
+};
+export const GH_STATES = Object.keys(GH_LOCATIONS);
+export const COUNTRY_STATES = { NG: NG_STATES, GH: GH_STATES };
+// Every state or region we know, either country (no name is used in both).
+const ALL_LOCATIONS = Object.assign({}, NG_LOCATIONS, GH_LOCATIONS);
+const ALL_STATES = Object.keys(ALL_LOCATIONS);
+export function locationsOf(state) { return ALL_LOCATIONS[state] || []; }
+// 'NG', 'GH' or '' for a state / region name.
+export function countryOfState(state) {
+  const c = canonicalState(state);
+  return !c ? '' : GH_LOCATIONS[c] ? 'GH' : 'NG';
+}
+
 // "Lagos State", "lagos", "Federal Capital Territory", "Abuja" -> a comparable key.
 export function stateKey(s) {
-  const t = String(s || '').toLowerCase().replace(/\bstate\b/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = String(s || '').toLowerCase().replace(/\b(state|region)\b/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return '';
   if (t === 'fct' || t === 'abuja' || t.indexOf('federal capital') !== -1) return 'fct';
   return t;
@@ -50,13 +81,13 @@ export function stateKey(s) {
 // The list's own spelling of a state (so the dropdown can select it), or '' when it is not a Nigerian state.
 export function canonicalState(s) {
   const k = stateKey(s);
-  return NG_STATES.find(function (n) { return stateKey(n) === k; }) || '';
+  return ALL_STATES.find(function (n) { return stateKey(n) === k; }) || '';
 }
 // Which state a city belongs to, when a provider left the state blank.
 export function stateOfCity(city) {
   const c = String(city || '').trim().toLowerCase();
   if (!c) return '';
-  return NG_STATES.find(function (st) { return NG_LOCATIONS[st].some(function (x) { return x.toLowerCase() === c; }); }) || '';
+  return ALL_STATES.find(function (st) { return ALL_LOCATIONS[st].some(function (x) { return x.toLowerCase() === c; }); }) || '';
 }
 
 // Where to centre the map when a state is chosen (the state capital).
@@ -67,4 +98,8 @@ export const STATE_CENTERS = {
   'Kaduna': [10.5105, 7.4165], 'Kano': [12.0022, 8.5919], 'Katsina': [12.9908, 7.6018], 'Kebbi': [12.4539, 4.1975], 'Kogi': [7.8023, 6.7333], 'Kwara': [8.4966, 4.5421],
   'Lagos': [6.5244, 3.3792], 'Nasarawa': [8.4939, 8.5153], 'Niger': [9.6139, 6.5569], 'Ogun': [7.1475, 3.3619], 'Ondo': [7.2526, 5.1931], 'Osun': [7.7827, 4.5418],
   'Oyo': [7.3775, 3.947], 'Plateau': [9.8965, 8.8583], 'Rivers': [4.8156, 7.0498], 'Sokoto': [13.0059, 5.2476], 'Taraba': [8.8937, 11.3596], 'Yobe': [11.7469, 11.9608], 'Zamfara': [12.1704, 6.6641],
+  // Ghana (regional capitals)
+  'Greater Accra': [5.6037, -0.187], 'Ashanti': [6.6885, -1.6244], 'Western': [4.9016, -1.7831], 'Central': [5.1053, -1.2466], 'Eastern': [6.0941, -0.2591], 'Volta': [6.6008, 0.4713],
+  'Northern': [9.4075, -0.8534], 'Upper East': [10.7856, -0.8514], 'Upper West': [10.0601, -2.5099], 'Bono': [7.3349, -2.3123], 'Bono East': [7.59, -1.9333], 'Ahafo': [6.8, -2.5167],
+  'Western North': [6.2, -2.4833], 'Oti': [8.0667, 0.1833], 'Savannah': [9.0833, -1.8167], 'North East': [10.5333, -0.3667],
 };

@@ -1,12 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
 import NotificationBell from './NotificationBell';
 import PriceOptions, { optKey } from './PriceOptions';
 import LocationFields from './LocationFields';
-import { canonicalState, stateKey, stateOfCity, STATE_CENTERS } from './nigeria';
+import { canonicalState, stateKey, stateOfCity, STATE_CENTERS, countryOfState } from './nigeria';
 
 // GetHome Services - customer side. Uses the customer's existing GetHome login.
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
@@ -26,6 +26,26 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
     return function () { live = false; };
   }, [user && user.id, view]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Book now" on an optional service in a property's fee breakdown lands here with that service already chosen.
+  useEffect(function () {
+    function take() {
+      let raw = null;
+      try { raw = window.sessionStorage.getItem('gh_svc_book'); window.sessionStorage.removeItem('gh_svc_book'); } catch (e) { /* storage blocked */ }
+      if (!raw) return;
+      let b;
+      try { b = JSON.parse(raw); } catch (e) { return; }
+      if (!b || ['moving', 'cleaning', 'fumigation'].indexOf(b.category) === -1) return;
+      let city = b.city || '', state = canonicalState(b.state) || '';
+      String(b.address || '').split(',').map(function (x) { return x.trim(); }).forEach(function (part) {   // "Lekki, Lagos" -> city and state
+        if (!state && canonicalState(part)) state = canonicalState(part);
+        if (!city && stateOfCity(part)) { city = part; state = state || stateOfCity(part); }
+      });
+      setCategory(b.category); setPrefill({ address: b.address || '', city: city, state: state }); setView('book');
+    }
+    take();
+    window.addEventListener('gethome-svc-book', take);
+    return function () { window.removeEventListener('gethome-svc-book', take); };
+  }, []);
   // The footer link "Become a provider" lands here and opens the registration screen.
   useEffect(function () {
     let want = null;
@@ -115,15 +135,46 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 }
 
 // ───────────────────────── booking form ─────────────────────────
+// What the customer has typed is kept on their phone or browser, per service, until they clear it themselves
+// (or the booking is placed), so leaving the page and coming back never loses it.
+const draftKey = function (user, category) { return 'gh_svc_draft_' + ((user && user.id) || 'guest') + '_' + category; };
+function readDraft(key) { try { return JSON.parse(window.localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
 function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   const pre = prefill || {};
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
   const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
-  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: pre.city || defCity, state: pre.state || stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: pre.address || '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' });
-  const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
-  const [loc, setLoc] = useState({ lat: pre.lat === undefined ? null : pre.lat, lng: pre.lng === undefined ? null : pre.lng, dest_lat: null, dest_lng: null });
-  const [photos, setPhotos] = useState([]);
+  const key = draftKey(user, category);
+  const [saved] = useState(function () { return readDraft(key); });
+  const todayStr = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+  const blankF = function () { return { subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' }; };
+  const blankD = function () { return { bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 }; };
+  const blankLoc = function () { return { lat: null, lng: null, dest_lat: null, dest_lng: null }; };
+  const [f, setF] = useState(function () {
+    const base = Object.assign(blankF(), saved && saved.f);
+    if (base.scheduled_date && base.scheduled_date < todayStr) base.scheduled_date = '';      // a date that has passed cannot be booked
+    if (pre.city) base.city = pre.city; if (pre.state) base.state = pre.state; if (pre.address) base.address = pre.address;   // a location chosen just now wins
+    return base;
+  });
+  const [d, setD] = useState(function () { return Object.assign(blankD(), saved && saved.d); });
+  const [loc, setLoc] = useState(function () {
+    const base = Object.assign(blankLoc(), saved && saved.loc);
+    if (pre.lat !== undefined && pre.lat !== null) { base.lat = pre.lat; base.lng = pre.lng; }
+    return base;
+  });
+  const [photos, setPhotos] = useState(function () { return (saved && saved.photos) || []; });
+  const [restored, setRestored] = useState(!!saved);
+  const first = useRef(true);
+  useEffect(function () {
+    if (first.current) { first.current = false; return; }
+    try { window.localStorage.setItem(key, JSON.stringify({ f: f, d: d, loc: loc, photos: photos })); } catch (e) { /* storage full or blocked: the form still works */ }
+  }, [f, d, loc, photos]);   // eslint-disable-line react-hooks/exhaustive-deps
+  function clearForm() {
+    if (!window.confirm('Clear everything you have filled in?')) return;
+    try { window.localStorage.removeItem(key); } catch (e) { /* nothing to remove */ }
+    setF(blankF()); setD(blankD()); setLoc(blankLoc()); setPhotos([]); setEst(null); setRestored(false); setMsg(null);
+  }
   const [est, setEst] = useState(null);
+  setCurrency(currencyOfState(f.state));
   const [opts, setOpts] = useState(null);
   const [pick, setPick] = useState(null);
   const [pickOpt, setPickOpt] = useState(null);
@@ -161,7 +212,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
     setBusy(true); setMsg(null);
     const body = payload();
     if (f.pricing_mode === 'instant' && pickOpt) { body.provider_id = pickOpt.provider_id; body.vehicle_id = pickOpt.vehicle_id; }
-    api('/bookings', 'POST', body).then(function (r) { onDone(r.booking.id); })
+    api('/bookings', 'POST', body).then(function (r) { try { window.localStorage.removeItem(key); } catch (e) { /* ignore */ } onDone(r.booking.id); })
       .catch(function (x) { setMsg({ err: true, text: x.message }); }).finally(function () { setBusy(false); });
   }
   const sel = function (k, opts, onCh, val) {
@@ -172,6 +223,12 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
     <form onSubmit={submit} style={S.card}>
       <button type="button" style={{ ...S.btnGhost, marginBottom: 10 }} onClick={onBack}>← Back</button>
       <h3 style={{ ...S.h3, fontSize: '1.1rem' }}>{CAT[category].icon} Book {CAT[category].name}</h3>
+      {restored && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', margin: '6px 0 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: '0.8rem', color: '#166534' }}>
+          <span>✔ We kept what you filled in earlier. It stays here until you clear it or place the booking.</span>
+          <button type="button" style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.74rem' }} onClick={clearForm}>Clear form</button>
+        </div>
+      )}
 
       <div style={S.grid(240)}>
         <Field label="Type of service">
@@ -186,7 +243,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
       <div style={S.grid(240)}>
         <LocationFields required state={f.state} city={f.city} cityLabel={category === 'moving' ? 'Pickup city' : 'City'} onChange={function (v) { setF(function (p) { return Object.assign({}, p, { state: v.state, city: v.city }); }); }} />
       </div>
-      <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }} center={STATE_CENTERS[canonicalState(f.state)] || null}
+      <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }} center={STATE_CENTERS[canonicalState(f.state)] || null} country={countryOfState(f.state)}
         onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: canonicalState(r.state) || r.state || p.state, pickup_area: r.area || p.pickup_area }); }); }} />
       <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Check the address and add the house number or flat. It is only shared with the provider after you pay.">
         <input style={S.input} required value={f.address} onChange={function (e) { set('address', e.target.value); }} placeholder="House number, street, area" />
@@ -316,7 +373,7 @@ function MyBookings({ onOpen }) {
               <div style={{ fontWeight: 800, color: NAVY }}>{CAT[b.category_id].icon} {CAT[b.category_id].name} <span style={{ ...S.muted, fontWeight: 500 }}>· {b.ref}</span></div>
               <Badge status={b.status} />
             </div>
-            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.city} · {b.agreed_amount ? 'Price ' + naira(b.agreed_amount) : 'Estimate ' + naira(b.estimate_low) + ' - ' + naira(b.estimate_high)}</div>
+            <div style={S.muted}>{fmtDay(b.scheduled_date)} · {b.city} · {b.agreed_amount ? 'Price ' + naira(b.agreed_amount, currencyOfState(b.state)) : 'Estimate ' + naira(b.estimate_low, currencyOfState(b.state)) + ' - ' + naira(b.estimate_high, currencyOfState(b.state))}</div>
           </div>
         );
       })}
@@ -327,6 +384,7 @@ function MyBookings({ onOpen }) {
 // ───────────────────────── booking detail ─────────────────────────
 function BookingDetail({ id, onBack }) {
   const { data: b, error, reload } = useLoad(function () { return api('/bookings/' + id); }, [id]);
+  if (b) setCurrency(b.currency || currencyOfState(b.state));
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const verified = useRef(false);

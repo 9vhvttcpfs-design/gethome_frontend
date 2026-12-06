@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { countryOfState } from './nigeria';
 
 // GetHome Services - shared helpers, brand tokens and small UI pieces.
 export const API = import.meta.env.VITE_API_URL || 'https://gethome-backend-7ocr.onrender.com';
@@ -29,7 +30,18 @@ export const STATUS = {
   IN_PROGRESS: ['In progress', '#0369a1'], COMPLETED: ['Completed, please confirm', '#15803d'], SETTLEMENT_PENDING: ['Confirmed', '#15803d'], SETTLED: ['Closed', '#475569'],
   CANCELLED: ['Cancelled', '#dc2626'], REJECTED: ['Rejected', '#dc2626'], DISPUTED: ['Problem reported', '#dc2626'], REFUNDED: ['Refunded', '#7c3aed'],
 };
-export const naira = function (n) { return n === null || n === undefined || n === '' ? '-' : '₦' + Math.round(parseFloat(n) || 0).toLocaleString('en-NG'); };
+// Money. Nigeria shows naira, Ghana shows cedis. Pass a currency ('NGN' | 'GHS') to override the screen default,
+// which is set once per screen with setCurrency (a provider's own country, or the customer's chosen state).
+let SCREEN_CUR = 'NGN';
+export const setCurrency = function (c) { SCREEN_CUR = c === 'GHS' ? 'GHS' : 'NGN'; };
+export const currencyOfState = function (state) { return countryOfState(state) === 'GH' ? 'GHS' : 'NGN'; };
+export const currencySymbol = function (c) { return (c || SCREEN_CUR) === 'GHS' ? 'GH₵' : '₦'; };
+export const naira = function (n, cur) {
+  if (n === null || n === undefined || n === '') return '-';
+  const c = cur || SCREEN_CUR;
+  const v = parseFloat(n) || 0;
+  return currencySymbol(c) + (c === 'GHS' ? Math.round(v * 100) / 100 : Math.round(v)).toLocaleString(c === 'GHS' ? 'en-GH' : 'en-NG');
+};
 export const fmtDate = function (d) { return d ? new Date(d).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
 export const fmtDay = function (d) { return d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 

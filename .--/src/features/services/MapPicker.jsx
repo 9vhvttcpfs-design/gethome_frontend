@@ -19,7 +19,7 @@ const MAP_CSS = '.gs-pin{filter:drop-shadow(0 3px 4px rgba(0,0,0,.25));animation
   + '.gs-map .leaflet-control-attribution{font-size:10px;background:rgba(255,255,255,.8)}'
   + '.gs-res:hover{background:#f0fdf4}';
 
-export default function MapPicker({ label, value, onPick, height, placeholder, center }) {
+export default function MapPicker({ label, value, onPick, height, placeholder, center, country }) {
   const box = useRef(null);
   const map = useRef(null);
   const marker = useRef(null);
@@ -97,7 +97,7 @@ export default function MapPicker({ label, value, onPick, height, placeholder, c
     if (e) e.preventDefault();
     if (q.trim().length < 3) { setErr('Type at least 3 characters'); return; }
     setBusy(true); setErr(''); setResults([]);
-    api('/geocode?q=' + encodeURIComponent(q.trim())).then(function (r) { setResults(r); if (!r.length) setErr('No match. Try a nearby landmark or area name, or tap the map.'); })
+    api('/geocode?q=' + encodeURIComponent(q.trim()) + (country ? '&country=' + country.toLowerCase() : '')).then(function (r) { setResults(r); if (!r.length) setErr('No match. Try a nearby landmark or area name, or tap the map.'); })
       .catch(function (x) { setErr(x.message); }).finally(function () { setBusy(false); });
   }
   function choose(r) {
