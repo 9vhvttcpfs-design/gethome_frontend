@@ -2199,6 +2199,13 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
   const [authWall, setAuthWall]                     = useState(null);
   const [mediaIndex, setMediaIndex]     = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // Esc closes the full-screen photo / video viewer.
+  useEffect(function() {
+    if (!lightboxOpen) return undefined;
+    function onKey(e) { if (e.key === 'Escape') setLightboxOpen(false); }
+    window.addEventListener('keydown', onKey);
+    return function() { window.removeEventListener('keydown', onKey); };
+  }, [lightboxOpen]);
   const [stayDays, setStayDays]                 = useState(1);
   const [descExpanded, setDescExpanded]         = useState(false);
   const [depositSubmitting, setDepositSubmitting] = useState(false);
@@ -2536,9 +2543,14 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
             <div style={{ marginBottom: '16px' }}>
               <div style={{ position: 'relative', borderRadius: '14px', overflow: 'hidden', backgroundColor: '#000', height: isMobile ? '220px' : '280px' }}>
                 {allMedia[mediaIndex] === '__VIDEO__'
-                  ? <video src={property.video_url} controls playsInline preload="none"
-                      poster={imageList[0] || undefined}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  ? <div onClick={function() { setLightboxOpen(true); }} style={{ position: 'relative', width: '100%', height: '100%', cursor: 'pointer' }}>
+                      <video src={property.video_url + '#t=0.1'} muted playsInline preload="metadata" poster={imageList[0] || undefined}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none' }} />
+                      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '6px', background: 'rgba(0,0,0,0.25)' }}>
+                        <span style={{ width: '58px', height: '58px', borderRadius: '50%', background: 'rgba(255,255,255,0.92)', color: '#0a2240', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', paddingLeft: '4px', boxShadow: '0 4px 14px rgba(0,0,0,0.4)' }}>&#9654;</span>
+                        <span style={{ color: '#fff', fontSize: '0.74rem', fontWeight: '700', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>Tap to watch full screen</span>
+                      </div>
+                    </div>
                   : <img src={allMedia[mediaIndex]} alt={'Property ' + (mediaIndex + 1)} loading="lazy"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }}
                       onClick={function() { setLightboxOpen(true); }}
@@ -2869,14 +2881,18 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
           <a href={loanUrl} onClick={e => { if (!requireAuth('loan')) e.preventDefault(); }} target="_blank" rel="noopener noreferrer" style={{ display: 'block', textAlign: 'center', fontSize: '0.82rem', color: '#3b82f6', textDecoration: 'none', marginBottom: '16px' }}>Cannot afford upfront? <strong>Apply for a Property Loan</strong></a>
         </div>
       </div>
-      {lightboxOpen && allMedia[mediaIndex] !== '__VIDEO__' && (
+      {lightboxOpen && (
         <div onClick={function() { setLightboxOpen(false); }}
           style={{ position: 'fixed', inset: 0, zIndex: 9999, backgroundColor: 'rgba(0,0,0,0.96)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <button onClick={function() { setLightboxOpen(false); }}
-            style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 16px)', right: '16px', backgroundColor: 'rgba(0,0,0,0.6)', color: '#fff', border: 'none', borderRadius: '50%', width: '36px', height: '36px', fontSize: '1.1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, zIndex: 99999 }}>&#x2715;</button>
-          <img src={allMedia[mediaIndex]} alt="Full view" loading="lazy"
-            onClick={function(e) { e.stopPropagation(); }}
-            style={{ maxWidth: '95vw', maxHeight: '88vh', objectFit: 'contain', borderRadius: '8px' }} />
+          <button onClick={function(e) { e.stopPropagation(); setLightboxOpen(false); }} aria-label="Close"
+            style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 12px)', right: '12px', backgroundColor: 'rgba(30,30,30,0.9)', color: '#fff', border: '2px solid rgba(255,255,255,0.7)', borderRadius: '50%', width: '44px', height: '44px', fontSize: '1.2rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1, zIndex: 100000 }}>&#x2715;</button>
+          {allMedia[mediaIndex] === '__VIDEO__'
+            ? <video key={property.video_url} src={property.video_url} controls autoPlay playsInline
+                onClick={function(e) { e.stopPropagation(); }}
+                style={{ width: '100%', maxWidth: '100vw', maxHeight: 'calc(100vh - 150px)', marginTop: '40px', backgroundColor: '#000', outline: 'none' }} />
+            : <img src={allMedia[mediaIndex]} alt="Full view" loading="lazy"
+                onClick={function(e) { e.stopPropagation(); }}
+                style={{ maxWidth: '95vw', maxHeight: '88vh', objectFit: 'contain', borderRadius: '8px' }} />}
           {allMedia.length > 1 && (
             <>
               <button onClick={function(e) { e.stopPropagation(); setMediaIndex((mediaIndex - 1 + allMedia.length) % allMedia.length); }}
@@ -5264,6 +5280,15 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
 // ADMIN DASHBOARD
 // =========================================================
 const TARGET_ADMIN_EMAIL = 'medibrhm07@gmail.com';
+// The footer's social buttons. Admin > Settings can change these; TikTok has no default until a link is added there.
+const DEFAULT_SOCIAL = { instagram: 'https://www.instagram.com/gethome.realestate?igsh=MWxoams3MWpxbXJ1MQ==', facebook: 'https://www.facebook.com/share/1ADV2PyMMe/' };
+// Only normal web links are kept, so a typo or a "javascript:" link can never end up behind a button.
+function cleanSocialUrl(v) {
+  var t = String(v || '').trim();
+  if (!t) return '';
+  if (!/^https?:\/\//i.test(t)) t = 'https://' + t.replace(/^\/+/, '');
+  try { var u = new URL(t); return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.indexOf('.') !== -1 ? u.href : ''; } catch (e) { return ''; }
+}
 function GhaReferralCard({ r }) {
   const [open, setOpen] = useState(false);
   return (
@@ -5555,6 +5580,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   const [bankDetails, setBankDetails]                   = useState({ bank_name: '', account_number: '', account_name: '', bank_code: '' });
   const [loanLink, setLoanLink]                         = useState('https://creditdirect.ng/?ref=09077246534');
   const [paymentWhatsapp, setPaymentWhatsapp]           = useState('+234 913 064 9368');
+  const [socialLinks, setSocialLinks]                   = useState({ instagram: '', facebook: '', tiktok: '' });
   const [settingsMsg, setSettingsMsg]                   = useState('');
   const [settingsSaving, setSettingsSaving]             = useState(false);
   const [promoEnabled, setPromoEnabled]                 = useState(false);
@@ -5638,6 +5664,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         if (data.bank_details) setBankDetails(data.bank_details);
         if (data.loan_link) setLoanLink(data.loan_link);
         if (data.payment_whatsapp) setPaymentWhatsapp(data.payment_whatsapp);
+        setSocialLinks({ instagram: data.social_instagram || DEFAULT_SOCIAL.instagram, facebook: data.social_facebook || DEFAULT_SOCIAL.facebook, tiktok: data.social_tiktok || '' });
         if (data.promo_enabled) setPromoEnabled(data.promo_enabled === 'true');
         if (data.promo_details) setPromoDetails(data.promo_details);
         if (data.featured_listing_fee) setFeaturedFeeInput(data.featured_listing_fee);
@@ -10433,6 +10460,46 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                   }} style={{ width: '100%', padding: '10px', backgroundColor: '#25D366', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                     Save WhatsApp Number
+                  </button>
+                </div>
+                )}
+
+                {/* Social media links — super admin only */}
+                {isSuperAdmin && (
+                <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
+                  <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>Social Media Links</h3>
+                  <p style={{ margin: '0 0 12px 0', color: '#64748b', fontSize: '0.78rem' }}>These open from the Instagram, Facebook and TikTok buttons at the bottom of the website. Paste the full page link. Leave TikTok empty to hide its button.</p>
+                  {[['instagram', 'Instagram', 'https://www.instagram.com/yourpage'], ['facebook', 'Facebook', 'https://www.facebook.com/yourpage'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@yourpage']].map(function(x) {
+                    return (
+                      <div key={x[0]} style={{ marginBottom: '10px' }}>
+                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '700', color: '#374151', marginBottom: '4px' }}>{x[1]}</label>
+                        <input type='url' placeholder={x[2]} value={socialLinks[x[0]]}
+                          onChange={function(e) { var v = e.target.value; setSocialLinks(function(c) { return Object.assign({}, c, { [x[0]]: v }); }); }}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.84rem', boxSizing: 'border-box' }} />
+                      </div>
+                    );
+                  })}
+                  <button onClick={async function() {
+                    try {
+                      var token = localStorage.getItem('gh_token');
+                      var clean = { instagram: cleanSocialUrl(socialLinks.instagram), facebook: cleanSocialUrl(socialLinks.facebook), tiktok: cleanSocialUrl(socialLinks.tiktok) };
+                      var bad = ['instagram', 'facebook', 'tiktok'].filter(function(k) { return socialLinks[k].trim() && !clean[k]; });
+                      if (bad.length) throw new Error('That is not a valid link: ' + bad.join(', '));
+                      for (var k of ['instagram', 'facebook', 'tiktok']) {
+                        var res = await fetch(API_URL + '/api/admin/settings', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                          body: JSON.stringify({ setting_key: 'social_' + k, setting_value: clean[k] }),
+                        });
+                        if (!res.ok) throw new Error('Failed to save ' + k);
+                      }
+                      setSocialLinks(clean);
+                      setSettingsMsg('Social media links updated');
+                      window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
+                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                    } catch(err) { setSettingsMsg('Error: ' + err.message); }
+                  }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
+                    Save Social Links
                   </button>
                 </div>
                 )}
@@ -18861,9 +18928,10 @@ function AppContent() {
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {[
                   { label: 'WhatsApp', href: 'https://wa.me/' + formatWhatsAppNumber(globalSettings?.payment_whatsapp), bg: '#25D366' },
-                  { label: 'Instagram', href: 'https://www.instagram.com/gethome.realestate?igsh=MWxoams3MWpxbXJ1MQ==', bg: '#E1306C' },
-                  { label: 'Facebook', href: 'https://www.facebook.com/share/1ADV2PyMMe/', bg: '#1877F2' }
-                ].map(function(s){ return <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" className="gh-social-btn" style={{ display: 'inline-block', padding: '5px 13px', borderRadius: '8px', backgroundColor: s.bg, color: '#fff', fontSize: '0.72rem', fontWeight: '700', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>{s.label}</a>; })}
+                  { label: 'Instagram', href: cleanSocialUrl(globalSettings?.social_instagram) || DEFAULT_SOCIAL.instagram, bg: '#E1306C' },
+                  { label: 'Facebook', href: cleanSocialUrl(globalSettings?.social_facebook) || DEFAULT_SOCIAL.facebook, bg: '#1877F2' },
+                  { label: 'TikTok', href: cleanSocialUrl(globalSettings?.social_tiktok), bg: '#000000' }
+                ].filter(function(s){ return !!s.href; }).map(function(s){ return <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" className="gh-social-btn" style={{ display: 'inline-block', padding: '5px 13px', borderRadius: '8px', backgroundColor: s.bg, color: '#fff', fontSize: '0.72rem', fontWeight: '700', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>{s.label}</a>; })}
               </div>
             </div>
             <div>
