@@ -40,6 +40,7 @@ function Overview({ go }) {
       <div style={S.grid(190)}>
         <Stat label="Total transaction value" value={naira(o.transaction_value)} />
         <Stat label="GetHome commission (earned)" value={naira(o.commission_revenue)} tone={GREEN} />
+        <Stat label="Customer service fees" value={naira(o.service_fee_revenue)} tone={GREEN} />
         <Stat label="Commission waiting for job confirmation" value={naira(o.commission_pending)} />
         <Stat label="Paid out to providers" value={naira(o.provider_payouts)} />
         <Stat label="Owed to providers" value={naira(o.provider_owed)} tone="#b45309" />
@@ -303,7 +304,7 @@ function Finance() {
   return (
     <div>
       <div style={S.grid(180)}>
-        <Stat label="Gross booking value" value={naira(data.gross)} /><Stat label="GetHome commission (earned)" value={naira(data.commission)} tone={GREEN} />
+        <Stat label="Gross booking value" value={naira(data.gross)} /><Stat label="GetHome commission (earned)" value={naira(data.commission)} tone={GREEN} /><Stat label="Customer service fees" value={naira(data.service_fees)} tone={GREEN} />
         <Stat label="Commission held until confirmation" value={naira(data.commission_held)} /><Stat label="Provider earnings" value={naira(data.provider_earnings)} /><Stat label="Paid out to providers" value={naira(data.provider_paid_out)} />
       </div>
       <Msg m={msg} />
@@ -372,7 +373,7 @@ function Config() {
   useEffect(function () {
     if (!data) return;
     const s = data.settings;
-    setV({ svc_enabled: s.enabled, svc_commission_pct: s.commission_pct, svc_radius_steps_km: s.radius_steps.join(','), svc_accept_window_minutes: s.accept_window_minutes, svc_quote_window_hours: s.quote_window_hours,
+    setV({ svc_enabled: s.enabled, svc_commission_pct: s.commission_pct, svc_booking_fee: s.booking_fee || 0, svc_radius_steps_km: s.radius_steps.join(','), svc_accept_window_minutes: s.accept_window_minutes, svc_quote_window_hours: s.quote_window_hours,
       svc_auto_confirm_hours: s.auto_confirm_hours, svc_min_payout: s.min_payout, svc_pilot_cities: s.pilot_cities.join(', '),
       svc_cancel_policy: JSON.stringify(Object.assign({ free_before_hours: 24, late_fee_pct: 10, en_route_fee_pct: 50 }, s.cancel_policy), null, 2), svc_price_rules: JSON.stringify(s.price_rules, null, 2), svc_templates: JSON.stringify(s.templates || {}, null, 2) });
   }, [data]);
@@ -386,6 +387,7 @@ function Config() {
       <div style={S.card}>
         <h3 style={S.h3}>Commission and matching</h3>
         <div style={S.grid(210)}>
+          <Field label="Customer service fee (₦ per booking)" hint="Added on top of the job price at payment and kept by GetHome. Not part of the provider's earnings or commission. Set 0 to turn off."><input style={S.input} type="number" min="0" max="100000" step="50" value={v.svc_booking_fee} onChange={function (e) { set('svc_booking_fee', e.target.value); }} /></Field>
           <Field label="GetHome commission (%)" hint="The provider receives the rest. Applies to bookings paid after you save."><input style={S.input} type="number" min="0" max="100" step="0.5" value={v.svc_commission_pct} onChange={function (e) { set('svc_commission_pct', e.target.value); }} /></Field>
           <Field label="Search radius steps (km)" hint="Comma separated, e.g. 5,10,20"><input style={S.input} value={v.svc_radius_steps_km} onChange={function (e) { set('svc_radius_steps_km', e.target.value); }} /></Field>
           <Field label="Provider acceptance window (minutes)"><input style={S.input} type="number" min="1" value={v.svc_accept_window_minutes} onChange={function (e) { set('svc_accept_window_minutes', e.target.value); }} /></Field>

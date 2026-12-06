@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, useGeo } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker } from './shared';
 import { Messages } from './ServicesApp';
+import MapPicker from './MapPicker';
 
 // Provider side of GetHome Services. Same GetHome login; one provider profile per category.
 const DOC_LABEL = { id: 'Government ID', drivers_licence: "Driver's licence", vehicle_papers: 'Vehicle papers / ownership', insurance: 'Insurance', permit: 'Fumigation permit / licence', business_reg: 'Business registration (CAC)', certificate: 'Qualification certificate', reference: 'Reference letter', other: 'Other' };
@@ -49,7 +50,6 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const [vehicles, setVehicles] = useState((initial && initial.svc_provider_vehicles) ? initial.svc_provider_vehicles.map(function (x) { return Object.assign({}, x); }) : []);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const geo = useGeo();
   const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const band = catalog.price_bands[category] || {};
   const unitLabel = category === 'moving' ? 'Price per km (₦)' : 'Price per room (₦)';
@@ -106,19 +106,19 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
       <div style={S.card}>
         <h3 style={S.h3}>Where you work</h3>
-        <div style={S.muted}>Add each area you cover. Capture the centre point with your phone's location so customers near you are matched to you accurately.</div>
+        <div style={S.muted}>Add each area you cover. Drop a pin on the centre of your area so customers near you are matched to you accurately.</div>
         {areas.map(function (a, i) {
           return (
             <div key={i} style={{ ...S.grid(130), alignItems: 'end', borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 8 }}>
               <Field label="City"><input style={S.input} value={a.city || ''} onChange={function (e) { upd(areas, setAreas, i, 'city', e.target.value); }} /></Field>
               <Field label="State"><input style={S.input} value={a.state || ''} onChange={function (e) { upd(areas, setAreas, i, 'state', e.target.value); }} /></Field>
               <Field label="Radius (km)"><input style={S.input} type="number" min="1" max="200" value={a.radius_km} onChange={function (e) { upd(areas, setAreas, i, 'radius_km', e.target.value); }} /></Field>
-              <button type="button" style={S.btnGhost} disabled={geo.busy} onClick={function () { geo.get(function (lat, lng) { setAreas(areas.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: lat, lng: lng }) : x; })); }); }}>{a.lat ? '📍 Captured' : '📍 Use my location'}</button>
+              <div style={{ gridColumn: '1 / -1' }}><MapPicker label={'Centre of area ' + (i + 1) + ' (search or tap the map)'} height={220} value={{ lat: a.lat === '' ? null : a.lat, lng: a.lng === '' ? null : a.lng }} placeholder="Search your base, estate or landmark"
+                onPick={function (r) { setAreas(function (cur) { return cur.map(function (x, j) { return j === i ? Object.assign({}, x, { lat: r.lat, lng: r.lng, city: r.city || x.city, state: r.state || x.state }) : x; }); }); }} /></div>
               {areas.length > 1 && <button type="button" style={S.btnGhost} onClick={function () { setAreas(areas.filter(function (_, j) { return j !== i; })); }}>Remove</button>}
             </div>
           );
         })}
-        {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.76rem' }}>{geo.err}</div>}
         <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={function () { setAreas(areas.concat([{ city: '', state: '', radius_km: 20, lat: '', lng: '' }])); }}>+ Add another area</button>
       </div>
 
@@ -338,7 +338,16 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
         <div style={{ marginTop: 8, padding: 10, background: '#f0fdf4', borderRadius: 10, fontSize: '0.84rem' }}>
           <div><strong>Address:</strong> {j.address}{j.lat ? <> · <a href={'https://www.google.com/maps?q=' + j.lat + ',' + j.lng} target="_blank" rel="noopener noreferrer">map</a></> : null}</div>
           {j.dest_address && <div><strong>Destination:</strong> {j.dest_address}</div>}
-          {j.customer && <div><strong>Customer:</strong> {j.customer.name || ''} {j.customer.phone ? <a href={'tel:' + j.customer.phone}>{j.customer.phone}</a> : ''}</div>}
+          {j.customer && (
+            <div style={{ marginTop: 4 }}><strong>Customer:</strong> {j.customer.name || ''} {j.customer.phone ? <a href={'tel:' + j.customer.phone}>{j.customer.phone}</a> : ''}
+              {j.customer.phone && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  <a href={'tel:' + j.customer.phone} style={{ ...S.btn, textDecoration: 'none', padding: '8px 14px' }}>📞 Call</a>
+                  <a href={'https://wa.me/' + String(j.customer.phone).replace(/[^0-9]/g, '').replace(/^0/, '234')} target="_blank" rel="noopener noreferrer" style={{ ...S.btnGhost, textDecoration: 'none', padding: '8px 14px' }}>💬 WhatsApp</a>
+                </div>
+              )}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{(j.photo_urls || []).map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>
         </div>
       ) : kind !== 'history' && <div style={{ ...S.muted, marginTop: 6 }}>🔒 The exact address and customer contact appear after the customer pays.</div>}

@@ -1,6 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG } from './shared';
 import ProviderPortal from './ProviderPortal';
+import MapPicker from './MapPicker';
+import RadarFinder, { NearbyRadar } from './Radar';
+import NotificationBell from './NotificationBell';
 
 // GetHome Services - customer side. Uses the customer's existing GetHome login.
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
@@ -37,6 +40,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
           <button style={{ ...S.btn, background: '#fff', color: DARK }} onClick={function () { setView('home'); }}>Services</button>
           <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('bookings'); }}>My bookings</button>
           <button style={{ ...S.btn, background: 'rgba(255,255,255,.16)' }} onClick={function () { setView('provider'); }}>Become a provider / Provider dashboard</button>
+          {user && <NotificationBell onOpenBooking={function (id) { setOpenId(id); setView('detail'); }} />}
         </div>
       </div>
 
@@ -57,6 +61,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
               );
             })}
           </div>
+          <RadarFinder onBook={function (k) { setCategory(k); setView('book'); }} />
           {catalog.data && catalog.data.pilot_cities && catalog.data.pilot_cities.length > 0 && (
             <p style={{ ...S.muted, marginTop: 12 }}>Now available in: <strong>{catalog.data.pilot_cities.map(function (c) { return c.charAt(0).toUpperCase() + c.slice(1); }).join(', ')}</strong>. More cities soon.</p>
           )}
@@ -72,7 +77,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       )}
 
       {view === 'book' && (!user ? needLogin('book a service') : catalog.data && (
-        <BookingForm category={category} catalog={catalog.data} onBack={function () { setView('home'); }} onDone={function (id) { setOpenId(id); setView('detail'); }} />
+        <BookingForm user={user} category={category} catalog={catalog.data} onBack={function () { setView('home'); }} onDone={function (id) { setOpenId(id); setView('detail'); }} />
       ))}
       {view === 'bookings' && (!user ? needLogin('see your bookings') : <MyBookings onOpen={function (id) { setOpenId(id); setView('detail'); }} />)}
       {view === 'detail' && (!user ? needLogin('see this booking') : <BookingDetail id={openId} onBack={function () { setView('bookings'); }} />)}
@@ -82,17 +87,16 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
 }
 
 // ───────────────────────── booking form ─────────────────────────
-function BookingForm({ category, catalog, onBack, onDone }) {
+function BookingForm({ user, category, catalog, onBack, onDone }) {
   const subs = catalog.subcategories.filter(function (s) { return s.category_id === category; });
   const defCity = (catalog.pilot_cities && catalog.pilot_cities[0]) ? catalog.pilot_cities[0].charAt(0).toUpperCase() + catalog.pilot_cities[0].slice(1) : '';
-  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '' });
+  const [f, setF] = useState({ subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: defCity === 'Abuja' ? 'FCT' : '', address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '' });
   const [d, setD] = useState({ bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 });
   const [loc, setLoc] = useState({ lat: null, lng: null, dest_lat: null, dest_lng: null });
   const [photos, setPhotos] = useState([]);
   const [est, setEst] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const geo = useGeo();
   const set = function (k, v) { setF(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const setDet = function (k, v) { setD(function (p) { return Object.assign({}, p, { [k]: v }); }); };
   const payload = function () { return Object.assign({ category: category, details: d }, f, loc, { photo_paths: photos }); };
@@ -129,27 +133,25 @@ function BookingForm({ category, catalog, onBack, onDone }) {
         <Field label={category === 'moving' ? 'Pickup city' : 'City'}><input style={S.input} required value={f.city} onChange={function (e) { set('city', e.target.value); }} /></Field>
         <Field label="State"><input style={S.input} value={f.state} onChange={function (e) { set('state', e.target.value); }} /></Field>
       </div>
-      <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Your exact address is only shared with the provider after you pay.">
+      <MapPicker label={category === 'moving' ? 'Pickup location (search or tap the map)' : 'Service location (search or tap the map)'} value={{ lat: loc.lat, lng: loc.lng }}
+        onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { lat: r.lat, lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { address: r.address || p.address, city: r.city || p.city, state: r.state || p.state }); }); }} />
+      <Field label={category === 'moving' ? 'Pickup address' : 'Service address'} hint="Check the address and add the house number or flat. It is only shared with the provider after you pay.">
         <input style={S.input} required value={f.address} onChange={function (e) { set('address', e.target.value); }} placeholder="House number, street, area" />
       </Field>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-        <button type="button" style={S.btnGhost} disabled={geo.busy} onClick={function () { geo.get(function (lat, lng) { setLoc(function (p) { return Object.assign({}, p, { lat: lat, lng: lng }); }); }); }}>📍 Use my current location</button>
-        {loc.lat !== null && <span style={{ ...S.muted, color: DARK, fontWeight: 700 }}>Location captured</span>}
-        {geo.err && <span style={{ fontSize: '0.76rem', color: '#b91c1c' }}>{geo.err}</span>}
+      <div style={S.grid(240)}>
+        <Field label="Your name (for the provider)"><input style={S.input} required value={f.contact_name} onChange={function (e) { set('contact_name', e.target.value); }} /></Field>
+        <Field label="Phone number" hint="The provider sees this only after you have paid and the booking is confirmed."><input style={S.input} required type="tel" value={f.contact_phone} onChange={function (e) { set('contact_phone', e.target.value); }} placeholder="08012345678" /></Field>
       </div>
+      {loc.lat !== null && <div style={{ marginTop: 10 }}><NearbyRadar category={category} lat={loc.lat} lng={loc.lng} title="Providers near this location" /></div>}
 
       {category === 'moving' && (
         <div>
+          <MapPicker label="Destination (search or tap the map)" value={{ lat: loc.dest_lat, lng: loc.dest_lng }} height={220}
+            onPick={function (r) { setLoc(function (p) { return Object.assign({}, p, { dest_lat: r.lat, dest_lng: r.lng }); }); setF(function (p) { return Object.assign({}, p, { dest_address: r.address || p.dest_address }); }); }} />
           <Field label="Destination address"><input style={S.input} required value={f.dest_address} onChange={function (e) { set('dest_address', e.target.value); }} placeholder="Where are we moving to?" /></Field>
-          <div style={S.grid(240)}>
-            <Field label="Distance in km" hint="Enter it if you know it. If you captured both pickup and destination locations, we calculate it.">
-              <input style={S.input} type="number" min="0" step="0.1" value={f.distance_km} onChange={function (e) { set('distance_km', e.target.value); }} placeholder="e.g. 12" />
-            </Field>
-            <div style={{ paddingTop: 26 }}>
-              <button type="button" style={S.btnGhost} onClick={function () { geo.get(function (lat, lng) { setLoc(function (p) { return Object.assign({}, p, { dest_lat: lat, dest_lng: lng }); }); }); }}>📍 I am at the destination now</button>
-              {loc.dest_lat !== null && <span style={{ ...S.muted, color: DARK, fontWeight: 700, marginLeft: 8 }}>Captured</span>}
-            </div>
-          </div>
+          <Field label="Distance in km" hint="Calculated from the two pins when both are set. You can type it if you know it.">
+            <input style={S.input} type="number" min="0" step="0.1" value={f.distance_km} onChange={function (e) { set('distance_km', e.target.value); }} placeholder="e.g. 12" />
+          </Field>
         </div>
       )}
 
@@ -197,6 +199,7 @@ function BookingForm({ category, catalog, onBack, onDone }) {
       <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" style={S.btnGhost} onClick={estimate} disabled={!f.subcategory_code}>See price estimate</button>
         {est && <div style={{ fontWeight: 800, color: DARK }}>Estimate: {naira(est.low)} to {naira(est.high)}<span style={{ ...S.muted, fontWeight: 500 }}> (not a confirmed price)</span></div>}
+        {est && est.service_fee > 0 && <div style={S.muted}>Plus a {naira(est.service_fee)} GetHome service fee, added at payment.</div>}
       </div>
       {est && est.recommended_vehicle && <div style={S.muted}>Suggested vehicle: {est.recommended_vehicle.replace('_', ' ')}. {est.distance_source === 'entered' ? 'Distance entered by you.' : est.distance_source === 'coordinates' ? 'Distance estimated from locations.' : ''}</div>}
       <Msg m={msg} />
@@ -278,6 +281,9 @@ function BookingDetail({ id, onBack }) {
         <Msg m={msg} />
       </div>
 
+      {b.status === 'MATCHING' && b.lat !== null && b.lat !== undefined && (
+        <div style={S.card}><NearbyRadar category={b.category_id} lat={b.lat} lng={b.lng} refreshMs={15000} title={b.pricing_mode === 'quote' ? 'Providers near you are being asked for prices' : 'Searching for a provider near you…'} /></div>
+      )}
       {b.status === 'MATCHING' && (
         <div style={S.card}>
           {b.pricing_mode === 'quote' ? (
@@ -329,10 +335,11 @@ function BookingDetail({ id, onBack }) {
       {(b.status === 'PROVIDER_ACCEPTED' || b.status === 'PAYMENT_PENDING') && (
         <div style={{ ...S.card, borderColor: GREEN }}>
           <h3 style={S.h3}>Confirm and pay</h3>
-          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: DARK }}>{naira(b.agreed_amount)}</div>
+          <div style={{ fontSize: '0.84rem', color: '#475569' }}>Job price {naira(b.agreed_amount)}{b.service_fee > 0 ? ' + GetHome service fee ' + naira(b.service_fee) : ''}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 800, color: DARK }}>{naira(b.total_due || b.agreed_amount)}</div>
           <p style={S.muted}>GetHome holds your payment securely and only releases it to the provider after you confirm the job is done.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button style={S.btn} disabled={busy} onClick={function () { act('/pay', {}, null, function (r) { if (r.link) window.location.href = r.link; }); }}>Pay {naira(b.agreed_amount)} now</button>
+            <button style={S.btn} disabled={busy} onClick={function () { act('/pay', {}, null, function (r) { if (r.link) window.location.href = r.link; }); }}>Pay {naira(b.total_due || b.agreed_amount)} now</button>
             <button style={S.btnGhost} disabled={busy} onClick={function () { if (window.confirm('Look for a different provider?')) act('/decline-provider', {}, 'Looking for another provider…'); }}>Choose a different provider</button>
           </div>
           {b.status === 'PAYMENT_PENDING' && <button style={{ ...S.btnGhost, marginTop: 8 }} disabled={busy} onClick={function () { act('/verify-payment', {}, 'Checked your payment.'); }}>I have paid, check my payment</button>}
