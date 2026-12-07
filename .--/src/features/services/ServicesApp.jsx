@@ -318,7 +318,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
         <Field label="Your name (for the provider)"><input style={S.input} required value={f.contact_name} onChange={function (e) { set('contact_name', e.target.value); }} /></Field>
         <Field label="Phone number" hint="The provider sees this only after you have paid and the booking is confirmed."><input style={S.input} required type="tel" value={f.contact_phone} onChange={function (e) { set('contact_phone', e.target.value); }} placeholder="08012345678" /></Field>
       </div>
-      {loc.lat !== null && <div style={{ marginTop: 10 }}><NearbyRadar category={category} lat={loc.lat} lng={loc.lng} title="Providers near this location" /></div>}
+      {loc.lat !== null && <div style={{ marginTop: 10 }}><NearbyRadar category={category} lat={loc.lat} lng={loc.lng} state={f.state} title="Providers near this location" /></div>}
 
       {category === 'moving' && (
         <div>
@@ -504,7 +504,7 @@ function BookingDetail({ id, onBack }) {
       </div>
 
       {b.status === 'MATCHING' && b.lat !== null && b.lat !== undefined && (
-        <div style={S.card}><NearbyRadar category={b.category_id} lat={b.lat} lng={b.lng} refreshMs={15000} title={b.pricing_mode === 'quote' ? 'Providers near you are being asked for prices' : 'Searching for a provider near you…'} /></div>
+        <div style={S.card}><NearbyRadar category={b.category_id} lat={b.lat} lng={b.lng} state={b.state} refreshMs={15000} title={b.pricing_mode === 'quote' ? 'Providers near you are being asked for prices' : 'Searching for a provider near you…'} /></div>
       )}
       {b.status === 'MATCHING' && (
         <div style={S.card}>

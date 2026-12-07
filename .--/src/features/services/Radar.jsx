@@ -57,7 +57,7 @@ export function RadarView({ providers, radius, scanning, size, label, category }
 }
 
 // Loads real nearby providers for a point and shows them on the radar, with a list underneath.
-export function NearbyRadar({ category, lat, lng, title, refreshMs, onPick }) {
+export function NearbyRadar({ category, lat, lng, state, title, refreshMs, onPick }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [scanning, setScanning] = useState(true);
@@ -66,26 +66,26 @@ export function NearbyRadar({ category, lat, lng, title, refreshMs, onPick }) {
     let alive = true;
     function load() {
       setScanning(true);
-      api('/nearby?category=' + category + '&lat=' + lat + '&lng=' + lng).then(function (d) { if (alive) { setData(d); setErr(''); } })
+      api('/nearby?category=' + category + '&lat=' + lat + '&lng=' + lng + (state ? '&state=' + encodeURIComponent(state) : '')).then(function (d) { if (alive) { setData(d); setErr(''); } })
         .catch(function (e) { if (alive) setErr(e.message); }).finally(function () { if (alive) setTimeout(function () { setScanning(false); }, 900); });
     }
     load();
     const t = refreshMs ? setInterval(load, refreshMs) : null;
     return function () { alive = false; if (t) clearInterval(t); };
-  }, [category, lat, lng, refreshMs]);
+  }, [category, lat, lng, state, refreshMs]);
   const word = category === 'moving' ? 'mover' : category === 'cleaning' ? 'cleaner' : 'fumigator';
   const radius = data ? data.radius_km : 20;
   return (
     <div>
       {title && <h3 style={{ ...S.h3, textAlign: 'center' }}>{title}</h3>}
-      <RadarView category={category} providers={data ? data.providers : []} radius={radius} scanning={scanning} label={data ? data.count + ' ' + word + (data.count === 1 ? '' : 's') + ' within ' + radius + ' km' : ''} />
+      <RadarView category={category} providers={data ? data.providers : []} radius={radius} scanning={scanning} label={data ? data.count + ' ' + word + (data.count === 1 ? '' : 's') + (data.providers.some(function (p) { return p.in_state_only; }) ? ' near you' : ' within ' + radius + ' km') : ''} />
       {err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', textAlign: 'center', marginTop: 8 }}>{err}</div>}
       {data && !scanning && data.count === 0 && <p style={{ ...S.muted, textAlign: 'center', marginTop: 10 }}>No {word}s are online near this spot right now. You can still book. We will keep looking and widen the search, or you can request quotations.</p>}
       {data && data.count > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 }}>
           {onPick && <div style={{ width: '100%', textAlign: 'center', ...S.muted }}>Tap a provider to see their price and book them.</div>}
           {data.providers.slice(0, 8).map(function (p, i) {
-            const label = p.name + ' · ' + p.distance_km + ' km · ' + (p.rating_count ? '★ ' + Number(p.rating_avg).toFixed(1) : 'New');
+            const label = p.name + ' · ' + (p.in_state_only ? 'in your state' : p.distance_km + ' km') + ' · ' + (p.rating_count ? '★ ' + Number(p.rating_avg).toFixed(1) : 'New');
             const chip = { background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 20, padding: '5px 12px', fontSize: '0.76rem', color: DARK, fontWeight: 700, fontFamily: 'inherit' };
             return onPick && p.id
               ? <button type="button" key={i} onClick={function () { onPick(p); }} style={{ ...chip, cursor: 'pointer', borderColor: GREEN }} title="See this provider's price">{label} ›</button>
@@ -183,7 +183,7 @@ export default function RadarFinder({ onBook, first }) {
             <span>📍 <strong>{here || 'Your location'}</strong>{pos.address ? <span style={{ color: '#64748b' }}> · {pos.address.length > 60 ? pos.address.slice(0, 60) + '…' : pos.address}</span> : null}</span>
             <button style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.74rem' }} onClick={function () { setPos(null); setErr(''); }}>Change</button>
           </div>
-          <NearbyRadar category={category} lat={pos.lat} lng={pos.lng} refreshMs={20000} onPick={function (p) { onBook(category, pos, p); }} />
+          <NearbyRadar category={category} lat={pos.lat} lng={pos.lng} state={pos.state} refreshMs={20000} onPick={function (p) { onBook(category, pos, p); }} />
           <div style={{ textAlign: 'center', marginTop: 14 }}>
             <button style={{ ...S.btn, padding: '12px 22px' }} onClick={function () { onBook(category, pos); }}>See fees and book {CAT[category].name}</button>
             <div style={{ ...S.muted, marginTop: 6 }}>Your location is filled in for you. Add the date and details to see each provider's price.</div>
