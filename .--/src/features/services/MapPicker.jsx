@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { S, DARK, GREEN, api, useGeo } from './shared';
+import { S, DARK, GREEN, api, useGeo, LocationHelp } from './shared';
 
 // Map with address search. The customer (or provider) searches an address, taps the map, drags the pin or uses their
 // current location. Calls onPick({ lat, lng, address, city, state }). Search goes through the GetHome backend
@@ -131,6 +131,7 @@ export default function MapPicker({ label, value, onPick, height, placeholder, c
         </div>
       )}
       {(err || geo.err) && <div style={{ color: '#b91c1c', fontSize: '0.76rem', marginTop: 4 }}>{err || geo.err}</div>}
+      {geo.denied && <LocationHelp onRetry={locate} />}
       <div style={{ position: 'relative', marginTop: 8 }}>
         <div ref={box} style={{ height: height || 320, borderRadius: 16, border: '1.5px solid #e2e8f0', boxShadow: '0 4px 14px rgba(15,23,42,.1)', zIndex: 0 }} />
         <div style={{ position: 'absolute', top: 10, right: 10, zIndex: 500, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>

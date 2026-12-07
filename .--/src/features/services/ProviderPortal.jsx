@@ -128,7 +128,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 
       <div style={S.card}>
         <h3 style={S.h3}>Services and prices</h3>
-        <div style={S.muted}>Tick each service you offer, then set what you charge. Not sure of a price? Tick "I will quote each job" and you price every job yourself. GetHome keeps {commission}% of each completed job.</div>
+        <div style={S.muted}>Tick each service you offer and set what you charge, so customers see your price straight away. You can also send your own price when a customer asks for a quotation: you get those requests too, for every service you tick. GetHome keeps {commission}% of each completed job.</div>
         {subs.map(function (s) {
           const idx = services.findIndex(function (x) { return x.subcategory_code === s.code; });
           const on = idx !== -1, row = services[idx] || {};
@@ -140,7 +140,12 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
                 <div style={{ ...S.grid(150), marginTop: 6 }}>
                   <Field label={'Starting price (' + cs + ')'} hint={costHelp.base}><input style={S.input} type="number" min="0" placeholder={'e.g. ' + (category === 'moving' ? eg(20000, 250) : eg(10000, 120))} value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
                   <Field label={unitLabel} hint={costHelp.unit}><input style={S.input} type="number" min="0" placeholder={unitPlaceholder} value={row.unit_price} disabled={row.quote_only} onChange={function (e) { upd(services, setServices, idx, 'unit_price', e.target.value); }} /></Field>
-                  <div style={{ paddingTop: 20 }}><CheckCard compact checked={!!row.quote_only} onChange={function (v) { upd(services, setServices, idx, 'quote_only', v); }} title="I will quote each job" hint="No fixed price" /></div>
+                  <div style={{ paddingTop: 20 }}><CheckCard compact checked={!!row.quote_only} onChange={function (v) { upd(services, setServices, idx, 'quote_only', v); }} title="Quotations only" hint="Do not show me for instant prices" /></div>
+                </div>
+                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '8px 10px', fontSize: '0.78rem', color: '#1e3a8a', marginTop: 6 }}>
+                  {row.quote_only
+                    ? <><strong>Quotations only:</strong> you set no fixed price. You are shown only to customers asking for quotations. You see their details and photos and send your own price and a short message. If they accept, they pay and the job is yours.</>
+                    : <><strong>You can do both.</strong> Customers who want an instant price see the price you set here. Customers who ask for quotations also send their job to you, and you can reply with your own price for that job. Tick "Quotations only" if you never want an instant price.</>}
                 </div>
                 {!row.quote_only && (
                   <div style={{ marginTop: 8 }}>

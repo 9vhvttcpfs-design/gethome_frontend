@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, API, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, API, STYLE_TAG, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs } from './shared';
 
 // Admin > GetHome Services Management. The server checks admin rights on every call.
 const A = function (path, method, body) { return api('/admin' + path, method, body); };
@@ -9,6 +9,7 @@ export default function AdminServices() {
   const [open, setOpen] = useState(null);       // { type: 'provider'|'booking', id }
   return (
     <div className="gs" style={{ fontFamily: 'inherit' }}>
+      <style>{STYLE_TAG}</style>
       <h2 style={S.h2}>GetHome Services Management</h2>
       <Tabs active={open ? '' : tab} onChange={function (t) { setOpen(null); setTab(t); }} tabs={[['overview', 'Overview'], ['providers', 'Providers'], ['bookings', 'Bookings'], ['disputes', 'Disputes'], ['finance', 'Financials'], ['config', 'Configuration'], ['alerts', 'Alerts & audit']]} />
       {open && open.type === 'provider' && <ProviderDetail id={open.id} onBack={function () { setOpen(null); }} />}

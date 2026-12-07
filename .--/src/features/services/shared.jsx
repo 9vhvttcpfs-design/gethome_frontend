@@ -128,12 +128,14 @@ export function FilePicker({ label, purpose, max, paths, onChange, accept }) {
 export function useGeo() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [denied, setDenied] = useState(false);
   const get = function (cb) {
     if (!navigator.geolocation) { setErr('Location is not available on this device. Search for the address instead.'); return; }
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setDenied(false);
     const done = function (p) { setBusy(false); cb(Math.round(p.coords.latitude * 1e6) / 1e6, Math.round(p.coords.longitude * 1e6) / 1e6, p.coords.accuracy); };
     const fail = function (e) {
       setBusy(false);
+      if (e && e.code === 1) setDenied(true);
       if (e && e.code === 1) setErr('Location is switched off for GetHome. Allow location for this app or site in your phone or browser settings, then try again. Or search for the address.');
       else if (e && e.code === 3) setErr('Finding your location took too long. Check that GPS or Wi-Fi is on and try again, or search for the address.');
       else setErr('Could not find your location. Turn on your phone location, or search for the address.');
@@ -143,7 +145,34 @@ export function useGeo() {
       navigator.geolocation.getCurrentPosition(done, fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
   };
-  return { busy: busy, err: err, get: get };
+  return { busy: busy, err: err, denied: denied, get: get };
+}
+
+// Shown when the phone or browser refused location. Browsers only ask once, so the way back is in the browser or phone settings,
+// and the steps differ between Safari, Chrome and the GetHome app.
+export function LocationHelp({ onRetry }) {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document);
+  const android = /Android/i.test(ua);
+  const steps = ios
+    ? ['Tap the "aA" button on the left of the Safari address bar, then Website Settings, and set Location to Allow.',
+       'Still blocked? Open the iPhone Settings app, then Privacy & Security, then Location Services. Make sure it is On, then open Safari Websites and choose "While Using the App".',
+       'Come back here and tap Try again. (Using the GetHome app instead? In Settings find GetHome and set Location to While Using.)']
+    : android
+      ? ['Tap the padlock (or tune) icon on the left of the address bar, then Permissions, then Location, and choose Allow.',
+         'Make sure your phone Location (GPS) is switched on in the quick settings at the top of the screen.',
+         'Using the GetHome app? Open phone Settings, Apps, GetHome, Permissions, Location, and choose Allow only while using the app.']
+      : ['Click the padlock icon next to the web address, find Location and choose Allow, then reload the page.'];
+  return (
+    <div style={{ textAlign: 'left', marginTop: 10, padding: 12, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, fontSize: '0.8rem', color: '#78350f' }}>
+      <div style={{ fontWeight: 800, marginBottom: 6 }}>How to turn on location for GetHome</div>
+      <ol style={{ margin: '0 0 8px 18px', padding: 0, lineHeight: 1.5 }}>{steps.map(function (t, i) { return <li key={i}>{t}</li>; })}</ol>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {onRetry && <button type="button" style={S.btn} onClick={onRetry}>Try again</button>}
+        <span style={{ alignSelf: 'center', color: '#92400e' }}>Or type your location below. It works the same.</span>
+      </div>
+    </div>
+  );
 }
 
 // A tick-box that looks like one: a card with a real check mark, green when selected.
@@ -160,4 +189,4 @@ export const HEAVY_LABELS = { generator: 'Generator', safe: 'Safe', piano: 'Pian
 export const CLEAN_LABELS = { deep_clean: 'Deep cleaning', inside_fridge: 'Inside the fridge', inside_oven: 'Inside the oven / cooker', windows: 'Windows and glass', laundry_ironing: 'Laundry and ironing', carpet_upholstery: 'Carpets and upholstery', balcony_outdoor: 'Balcony / outdoor area', post_construction: 'After building work', move_in_out: 'Move-in / move-out clean', bring_supplies: 'Provider brings supplies and equipment' };
 export const FUM_LABELS = { outdoor_garden: 'Outdoor / garden area', roof_ceiling: 'Roof and ceiling', kitchen_deep: 'Kitchen deep treatment', follow_up_visit: 'Follow-up visit', rodent_proofing: 'Rodent proofing', termite_treatment: 'Termite treatment' };
 export const MOVE_EXTRA_LABELS = { electronics: 'Fridge / electronics handling', stairs: 'Stairs / no lift', heavy: 'Heavy items', loading_help: 'Loading & unloading', packing_help: 'Packing assistance' };
-export const STYLE_TAG = '.gs *{box-sizing:border-box} .gs button:disabled{opacity:.55;cursor:not-allowed} .gs button{cursor:pointer;transition:filter .15s,transform .1s,box-shadow .15s} .gs button:not(:disabled):hover{filter:brightness(.92)} .gs button:not(:disabled):active{transform:scale(.97)} .gs a{cursor:pointer} .gs input:focus,.gs select:focus,.gs textarea:focus{outline:none;border-color:#27ae60!important}';
+export const STYLE_TAG = '.gs select{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%230f172a%27 stroke-width=%273%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") !important;background-repeat:no-repeat !important;background-position:right 12px center !important;background-size:16px !important;padding-right:38px !important;text-overflow:ellipsis} .gs *{box-sizing:border-box} .gs button:disabled{opacity:.55;cursor:not-allowed} .gs button{cursor:pointer;transition:filter .15s,transform .1s,box-shadow .15s} .gs button:not(:disabled):hover{filter:brightness(.92)} .gs button:not(:disabled):active{transform:scale(.97)} .gs a{cursor:pointer} .gs input:focus,.gs select:focus,.gs textarea:focus{outline:none;border-color:#27ae60!important}';

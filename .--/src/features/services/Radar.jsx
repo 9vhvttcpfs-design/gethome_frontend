@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo, Field } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, api, useGeo, Field, LocationHelp } from './shared';
 import LocationFields from './LocationFields';
 import { canonicalState, STATE_CENTERS, countryOfState } from './nigeria';
 
@@ -163,7 +163,8 @@ export default function RadarFinder({ onBook, first }) {
             <button style={S.btn} disabled={geo.busy || busy} onClick={locateMe}>{geo.busy ? 'Locating you…' : '📡 Use my current location'}</button>
             <button style={S.btnGhost} onClick={function () { setShowManual(function (v) { return !v; }); }}>✍️ Enter location myself</button>
           </div>
-          {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{geo.err} <strong>You can type your location below instead.</strong></div>}
+          {geo.err && <div style={{ color: '#b91c1c', fontSize: '0.78rem', marginTop: 8 }}>{geo.denied ? 'Location is switched off for GetHome.' : geo.err} <strong>You can type your location below instead.</strong></div>}
+          {geo.denied && <LocationHelp onRetry={locateMe} />}
           {(showManual || geo.err) && (
             <div style={{ textAlign: 'left', marginTop: 12, padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12 }}>
               <div style={S.grid(200)}>

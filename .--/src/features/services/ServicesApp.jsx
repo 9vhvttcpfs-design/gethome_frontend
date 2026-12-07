@@ -277,6 +277,18 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
           You chose <strong>{pre.provider_name}</strong>. Fill in the details, then tap <strong>See providers and prices</strong> to see their price. You can pick a different provider there.
         </div>
       )}
+      {f.pricing_mode === 'quote' && (
+        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '10px 12px', fontSize: '0.82rem', color: '#1e3a8a', marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, marginBottom: 4 }}>How quotations work</div>
+          <ol style={{ margin: '0 0 0 18px', padding: 0, lineHeight: 1.5 }}>
+            <li>Your job is sent to providers near you who price each job themselves.</li>
+            <li>They look at your details and photos, then send you a price and a short message.</li>
+            <li>Quotations appear in your booking. Compare them and accept the one you like.</li>
+            <li>Then you pay that price (plus GetHome's service fee, if any). The other providers are told the job is taken.</li>
+          </ol>
+          <div style={{ marginTop: 4 }}>Quotations take a little longer than instant booking. Use this for bigger or unusual jobs, or when no provider shows an instant price.</div>
+        </div>
+      )}
       {restored && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', margin: '6px 0 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: '0.8rem', color: '#166534' }}>
           <span>✔ We kept what you filled in earlier. It stays here until you clear it or place the booking.</span>
