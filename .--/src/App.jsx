@@ -17219,6 +17219,17 @@ function AppContent() {
       window.history.pushState({ tab: tab }, '', url);
     } catch(e) {}
   }, []);
+  // Whenever the tab changes (Rent, Services, ...) show the top of the new page, not wherever the old page was scrolled.
+  // Done after the new content renders, and again shortly after, because lists load in and can push the page down.
+  useEffect(function() {
+    try { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; } catch(e) {}
+    var toTop = function() { window.scrollTo(0, 0); if (document.scrollingElement) document.scrollingElement.scrollTop = 0; };
+    toTop();
+    var raf = window.requestAnimationFrame(toTop);
+    var t1 = setTimeout(toTop, 80);
+    var t2 = setTimeout(toTop, 400);
+    return function() { window.cancelAnimationFrame(raf); clearTimeout(t1); clearTimeout(t2); };
+  }, [currentTab]);
   // A "Book now" button in a property's fee breakdown asks for the Services tab.
   useEffect(function() {
     function go() { navigateTab('services'); }
