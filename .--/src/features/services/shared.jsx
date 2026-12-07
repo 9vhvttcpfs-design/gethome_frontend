@@ -131,8 +131,8 @@ export function useGeo() {
   const [denied, setDenied] = useState(false);
   const get = function (cb) {
     if (!navigator.geolocation) { setErr('Location is not available on this device. Search for the address instead.'); return; }
-    setBusy(true); setErr(''); setDenied(false);
-    const done = function (p) { setBusy(false); cb(Math.round(p.coords.latitude * 1e6) / 1e6, Math.round(p.coords.longitude * 1e6) / 1e6, p.coords.accuracy); };
+    setBusy(true); setErr('');
+    const done = function (p) { setBusy(false); setDenied(false); cb(Math.round(p.coords.latitude * 1e6) / 1e6, Math.round(p.coords.longitude * 1e6) / 1e6, p.coords.accuracy); };
     const fail = function (e) {
       setBusy(false);
       if (e && e.code === 1) setDenied(true);
