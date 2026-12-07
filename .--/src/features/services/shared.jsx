@@ -148,29 +148,37 @@ export function useGeo() {
   return { busy: busy, err: err, denied: denied, get: get };
 }
 
-// Shown when the phone or browser refused location. Browsers only ask once, so the way back is in the browser or phone settings,
-// and the steps differ between Safari, Chrome and the GetHome app.
+// Shown when location is refused: one button. In the iPhone app it opens the app's settings page; elsewhere it asks again.
+// When the person comes back to GetHome (or switches the permission on), the scan runs again by itself.
 export function LocationHelp({ onRetry }) {
+  const [tried, setTried] = useState(false);
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+  const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document);
   const android = /Android/i.test(ua);
-  const steps = ios
-    ? ['Tap the "aA" button on the left of the Safari address bar, then Website Settings, and set Location to Allow.',
-       'Still blocked? Open the iPhone Settings app, then Privacy & Security, then Location Services. Make sure it is On, then open Safari Websites and choose "While Using the App".',
-       'Come back here and tap Try again. (Using the GetHome app instead? In Settings find GetHome and set Location to While Using.)']
-    : android
-      ? ['Tap the padlock (or tune) icon on the left of the address bar, then Permissions, then Location, and choose Allow.',
-         'Make sure your phone Location (GPS) is switched on in the quick settings at the top of the screen.',
-         'Using the GetHome app? Open phone Settings, Apps, GetHome, Permissions, Location, and choose Allow only while using the app.']
-      : ['Click the padlock icon next to the web address, find Location and choose Allow, then reload the page.'];
+  useEffect(function () {
+    if (!onRetry) return undefined;
+    const again = function () { if (document.visibilityState === 'visible') onRetry(); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    let perm = null;
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (r) { perm = r; r.onchange = function () { if (r.state === 'granted') onRetry(); }; }).catch(function () {});
+    }
+    return function () { document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); if (perm) perm.onchange = null; };
+  }, [onRetry]);
+  function turnOn() {
+    setTried(true);
+    if (native && ios) { window.location.href = 'app-settings:'; return; }
+    if (onRetry) onRetry();
+  }
+  const hint = native ? (android ? 'In Settings, open Apps, GetHome, Permissions, Location and allow it.' : '')
+    : 'Go to your browser Website Settings for this site and turn on Location.';
   return (
-    <div style={{ textAlign: 'left', marginTop: 10, padding: 12, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, fontSize: '0.8rem', color: '#78350f' }}>
-      <div style={{ fontWeight: 800, marginBottom: 6 }}>How to turn on location for GetHome</div>
-      <ol style={{ margin: '0 0 8px 18px', padding: 0, lineHeight: 1.5 }}>{steps.map(function (t, i) { return <li key={i}>{t}</li>; })}</ol>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {onRetry && <button type="button" style={S.btn} onClick={onRetry}>Try again</button>}
-        <span style={{ alignSelf: 'center', color: '#92400e' }}>Or type your location below. It works the same.</span>
-      </div>
+    <div style={{ marginTop: 10, textAlign: 'center' }}>
+      <button type="button" style={{ ...S.btn, padding: '12px 22px' }} onClick={turnOn}>📍 Turn on location</button>
+      {tried && hint && <div style={{ ...S.muted, marginTop: 6 }}>{hint} We will scan again as soon as you come back.</div>}
     </div>
   );
 }
