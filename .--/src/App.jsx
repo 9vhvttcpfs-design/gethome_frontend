@@ -4180,6 +4180,90 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
   };
+  // Existing listings stay manageable (feature, mark sold, delete) even when the plan has expired;
+  // only publishing new listings and editing need an active plan.
+  const renderListingsPanel = function() {
+    return (
+      <>
+      {/* The upload form (which normally shows these) is hidden when the plan has expired. */}
+      {isExpired && successMsg && <div style={{ backgroundColor: '#f0fff4', border: '1.5px solid #86efac', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#166534', fontSize: '0.84rem', fontWeight: '600' }}>{successMsg}</p></div>}
+      {isExpired && errorMsg && <div style={{ backgroundColor: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#b91c1c', fontSize: '0.84rem', fontWeight: '600' }}>{errorMsg}</p></div>}
+      {myListings.length > 0 ? (
+        <div style={{ ...cardStyle, padding: isMobile ? '16px' : '28px' }}>
+          <h3 style={{ color: '#0a2240', fontSize: isMobile ? '0.95rem' : '1.1rem', fontWeight: '800', margin: '0 0 16px 0' }}>Active Listings <span style={{ color: '#27ae60' }}>({myListings.length})</span></h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {myListings.map(function(p) {
+              const isBeingDeleted = deletingId === p.id;
+              const isBeingEdited = editingProperty?.id === p.id;
+              return (<div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', backgroundColor: isBeingEdited ? '#eff6ff' : '#f8fafc', borderRadius: '10px', border: `1.5px solid ${isBeingEdited ? '#93c5fd' : '#e2e8f0'}`, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
+                {p.image_url && <img src={p.image_url} alt={p.title} loading="lazy" style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }} onError={function(e){ e.target.style.display = 'none'; }} />}
+                {p.video_url && !p.image_url && <div style={{ width: '52px', height: '52px', borderRadius: '8px', backgroundColor: '#0a2240', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', fontSize: '0.70rem', fontWeight: '700' }}>VIDEO</div>}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, fontWeight: '700', color: '#0a2240', fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</p>
+                  <p style={{ margin: '2px 0 4px 0', color: '#94a3b8', fontSize: '0.74rem' }}>{p.location} &bull; {fmtListingPrice(p.price)}</p>
+                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                    {p.is_sold && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>SOLD</span>}
+                    {p.is_featured && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '10px', fontWeight: '700' }}>FEATURED</span>}
+                    {p.video_url && <span style={{ fontSize: '0.62rem', backgroundColor: '#eff6ff', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>VIDEO</span>}
+                    {isBeingEdited && <span style={{ fontSize: '0.62rem', backgroundColor: '#dbeafe', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>EDITING NOW</span>}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {!isExpired && <button
+                    onClick={function(){ enterEditMode(p); }}
+                    disabled={isBeingDeleted}
+                    style={{ padding: '7px 14px', backgroundColor: isBeingEdited ? '#dbeafe' : '#eff6ff', color: '#1e40af', border: `1px solid ${isBeingEdited ? '#93c5fd' : '#bfdbfe'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
+                  >
+                    {isBeingEdited ? 'Editing...' : 'Edit'}
+                  </button>}
+                  {!p.is_sold && (
+                    <button
+                      onClick={function(){ handleMarkSold(p); }}
+                      disabled={isBeingDeleted || markingSoldId === p.id}
+                      style={{ padding: '7px 14px', backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #86efac', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    >
+                      {markingSoldId === p.id ? 'Saving...' : 'Mark Sold'}
+                    </button>
+                  )}
+                  {!isAdmin && !p.is_featured && !p.is_sold && (
+                    <button
+                      onClick={function(){ handleFeaturedPayment(p); }}
+                      disabled={isBeingDeleted}
+                      style={{ padding: '7px 14px', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      Feature
+                    </button>
+                  )}
+                  {isAdmin && (
+                    <button
+                      onClick={function(){ handleToggleFeatured(p.id, p.is_featured); }}
+                      disabled={isBeingDeleted}
+                      style={{ padding: '7px 14px', backgroundColor: p.is_featured ? '#f59e0b' : '#f8fafc', color: p.is_featured ? '#fff' : '#64748b', border: `1px solid ${p.is_featured ? '#f59e0b' : '#e2e8f0'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
+                    >
+                      {p.is_featured ? 'Unfeature' : 'Feature'}
+                    </button>
+                  )}
+                  <button
+                    onClick={function(){ handleDelete(p); }}
+                    disabled={isBeingDeleted}
+                    style={{ padding: '7px 14px', backgroundColor: isBeingDeleted ? '#f1f5f9' : '#fef2f2', color: isBeingDeleted ? '#94a3b8' : '#ef4444', border: `1px solid ${isBeingDeleted ? '#e2e8f0' : '#fecaca'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
+                  >
+                    {isBeingDeleted ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
+              </div>);
+            })}
+          </div>
+        </div>
+      ) : (
+          <div style={{ ...cardStyle, padding: '28px 20px', textAlign: 'center' }}>
+            <p style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.90rem', margin: '0 0 6px 0' }}>No listings found for your account</p>
+            <p style={{ color: '#94a3b8', fontSize: '0.82rem', margin: 0 }}>{isExpired ? 'Renew your plan above to publish new listings.' : 'Use the form above to publish your first property listing. It will appear here once published.'}</p>
+          </div>
+        )}
+      </>
+    );
+  };
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
       {activePromo && (
@@ -4675,14 +4759,15 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
       )}
       {(portalTab === 'listings' || !portalTab) && (
       isExpired ? (
-        /* ── Expired subscription gate ── */
-        <div style={{ ...cardStyle, padding: isMobile ? '32px 20px' : '56px 48px', textAlign: 'center', maxWidth: '560px', margin: '0 auto' }}>
+        <>
+        {/* ── Expired subscription: renew card, then the existing listings ── */}
+        <div style={{ ...cardStyle, padding: isMobile ? '32px 20px' : '56px 48px', textAlign: 'center', maxWidth: '560px', margin: '0 auto 24px' }}>
           <div style={{ width: '64px', height: '64px', borderRadius: '20px', backgroundColor: '#fef2f2', border: '2px solid #fca5a5', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}><Lock size={28} color="#ef4444" /></div>
           <h2 style={{ color: '#0a2240', fontSize: isMobile ? '1.15rem' : '1.35rem', fontWeight: '800', margin: '0 0 14px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.4px', lineHeight: '1.25' }}>
             Your subscription has expired
           </h2>
           <p style={{ color: '#64748b', fontSize: isMobile ? '0.84rem' : '0.90rem', lineHeight: '1.75', margin: '0 0 10px 0', fontFamily: "'Inter', sans-serif" }}>
-            Please renew your monthly package to resume posting and managing your property listings.
+            Renew your monthly package to publish new listings. Your existing listings are below: you can still feature them, mark them sold or delete them.
           </p>
           {subscriptionExpiresAt && (
             <p style={{ color: '#94a3b8', fontSize: '0.76rem', margin: '0 0 28px 0', fontFamily: "'Inter', sans-serif" }}>
@@ -4736,6 +4821,8 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             Payments are processed securely via Flutterwave
           </p>
         </div>
+        {renderListingsPanel()}
+        </>
       ) : (
       <div>
         <div style={{ ...cardStyle, padding: isMobile ? '18px 16px' : '32px', marginBottom: '24px' }}>
@@ -5250,70 +5337,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
         )}
         <AgentUpgradePanel currentTier={agentTier} agentEmail={user?.email} agentId={user?.id} agentType={agentProfile?.agent_type || user?.agent_type} agentStatus={agentStatus} activePromo={activePromo} agentProfile={agentProfile} globalSettings={globalSettings} />
       </div>
-      {myListings.length > 0 ? (
-        <div style={{ ...cardStyle, padding: isMobile ? '16px' : '28px' }}>
-          <h3 style={{ color: '#0a2240', fontSize: isMobile ? '0.95rem' : '1.1rem', fontWeight: '800', margin: '0 0 16px 0' }}>Active Listings <span style={{ color: '#27ae60' }}>({myListings.length})</span></h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {myListings.map(function(p) {
-              const isBeingDeleted = deletingId === p.id;
-              const isBeingEdited = editingProperty?.id === p.id;
-              return (<div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', backgroundColor: isBeingEdited ? '#eff6ff' : '#f8fafc', borderRadius: '10px', border: `1.5px solid ${isBeingEdited ? '#93c5fd' : '#e2e8f0'}`, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-                {p.image_url && <img src={p.image_url} alt={p.title} loading="lazy" style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }} onError={function(e){ e.target.style.display = 'none'; }} />}
-                {p.video_url && !p.image_url && <div style={{ width: '52px', height: '52px', borderRadius: '8px', backgroundColor: '#0a2240', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', fontSize: '0.70rem', fontWeight: '700' }}>VIDEO</div>}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ margin: 0, fontWeight: '700', color: '#0a2240', fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</p>
-                  <p style={{ margin: '2px 0 4px 0', color: '#94a3b8', fontSize: '0.74rem' }}>{p.location} &bull; {fmtListingPrice(p.price)}</p>
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    {p.is_sold && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>SOLD</span>}
-                    {p.is_featured && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '10px', fontWeight: '700' }}>FEATURED</span>}
-                    {p.video_url && <span style={{ fontSize: '0.62rem', backgroundColor: '#eff6ff', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>VIDEO</span>}
-                    {isBeingEdited && <span style={{ fontSize: '0.62rem', backgroundColor: '#dbeafe', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>EDITING NOW</span>}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button
-                    onClick={function(){ enterEditMode(p); }}
-                    disabled={isBeingDeleted}
-                    style={{ padding: '7px 14px', backgroundColor: isBeingEdited ? '#dbeafe' : '#eff6ff', color: '#1e40af', border: `1px solid ${isBeingEdited ? '#93c5fd' : '#bfdbfe'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                  >
-                    {isBeingEdited ? 'Editing...' : 'Edit'}
-                  </button>
-                  {!p.is_sold && (
-                    <button
-                      onClick={function(){ handleMarkSold(p); }}
-                      disabled={isBeingDeleted || markingSoldId === p.id}
-                      style={{ padding: '7px 14px', backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #86efac', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                    >
-                      {markingSoldId === p.id ? 'Saving...' : 'Mark Sold'}
-                    </button>
-                  )}
-                  {isAdmin && (
-                    <button
-                      onClick={function(){ handleToggleFeatured(p.id, p.is_featured); }}
-                      disabled={isBeingDeleted}
-                      style={{ padding: '7px 14px', backgroundColor: p.is_featured ? '#f59e0b' : '#f8fafc', color: p.is_featured ? '#fff' : '#64748b', border: `1px solid ${p.is_featured ? '#f59e0b' : '#e2e8f0'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                    >
-                      {p.is_featured ? 'Unfeature' : 'Feature'}
-                    </button>
-                  )}
-                  <button
-                    onClick={function(){ handleDelete(p); }}
-                    disabled={isBeingDeleted}
-                    style={{ padding: '7px 14px', backgroundColor: isBeingDeleted ? '#f1f5f9' : '#fef2f2', color: isBeingDeleted ? '#94a3b8' : '#ef4444', border: `1px solid ${isBeingDeleted ? '#e2e8f0' : '#fecaca'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                  >
-                    {isBeingDeleted ? 'Deleting...' : 'Delete'}
-                  </button>
-                </div>
-              </div>);
-            })}
-          </div>
-        </div>
-      ) : (
-          <div style={{ ...cardStyle, padding: '28px 20px', textAlign: 'center' }}>
-            <p style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.90rem', margin: '0 0 6px 0' }}>No listings found for your account</p>
-            <p style={{ color: '#94a3b8', fontSize: '0.82rem', margin: 0 }}>Use the form above to publish your first property listing. It will appear here once published.</p>
-          </div>
-        )}
+      {renderListingsPanel()}
       </div>
       )
       )}
