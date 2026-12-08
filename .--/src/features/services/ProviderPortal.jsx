@@ -503,7 +503,9 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
           </div>
         </div>
       )}
-      {d.items && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Items:</strong> {d.items}</div>}
+      {d.move_kind === 'goods' && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Goods & materials move</strong>{d.goods_type ? ': ' + d.goods_type : ''}{d.goods_weight ? ' (about ' + ({ under_500kg: 'under 500 kg', '500kg_1t': '500 kg - 1 tonne', '1t_3t': '1 - 3 tonnes', '3t_10t': '3 - 10 tonnes', over_10t: 'over 10 tonnes' })[d.goods_weight] + ')' : ''}</div>}
+      {d.move_kind === 'office' && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>Office move</strong></div>}
+      {d.items && <div style={{ fontSize: '0.82rem', marginTop: 4 }}><strong>{d.move_kind === 'goods' ? 'Goods:' : 'Items:'}</strong> {d.items}</div>}
       {d.furniture && <div style={{ fontSize: '0.82rem' }}><strong>Furniture/appliances:</strong> {d.furniture}</div>}
       {d.notes && <div style={{ fontSize: '0.82rem' }}><strong>Notes:</strong> {d.notes}</div>}
       {j.address ? (

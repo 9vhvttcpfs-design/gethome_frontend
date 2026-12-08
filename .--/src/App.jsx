@@ -14,6 +14,7 @@ import AdminServices from './features/services/AdminServices';
 import { matchesCity } from './constants/cityAreas';
 import { gxSignupMeta, linkAttribution, attachAiSession } from './utils/growth';
 import { updateAdMobBanner } from './utils/admob';
+import { startOAuth, listenNativeOAuth, sessionFromUrl, oauthPending, clearOAuthPending } from './utils/oauth';
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
   auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
 });
@@ -734,6 +735,42 @@ function RateGHAModal({ ghaId, ghaName, inspectionId, customerEmail, onClose, on
     </div>
   );
 }
+// "Continue with Google / Apple" buttons. On the web the page leaves for the provider and
+// comes back signed in; in the app the system browser opens and returns through a deep link.
+function SocialAuth({ onError, onTerms, onPrivacy }) {
+  const [busy, setBusy] = useState('');
+  const go = function (provider) {
+    setBusy(provider); if (onError) onError('');
+    startOAuth(supabase, provider).catch(function (e) {
+      var m = (e && e.message) || '';
+      if (/not enabled|unsupported provider/i.test(m)) m = (provider === 'google' ? 'Google' : 'Apple') + ' sign-in is not switched on yet. Please use your email for now.';
+      if (onError) onError(m || 'Could not start sign-in. Please try again.');
+    }).finally(function () { setTimeout(function () { setBusy(''); }, 1500); });
+  };
+  const btn = { width: '100%', padding: '12px 14px', borderRadius: '10px', fontWeight: '700', fontSize: '0.9rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', fontFamily: "'Inter', sans-serif" };
+  return (
+    <div style={{ marginBottom: '18px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+        <button type="button" disabled={!!busy} onClick={function () { go('google'); }} style={Object.assign({}, btn, { backgroundColor: '#fff', color: '#1f2937', border: '1.5px solid #dadce0' })}>
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+          {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
+        </button>
+        <button type="button" disabled={!!busy} onClick={function () { go('apple'); }} style={Object.assign({}, btn, { backgroundColor: '#000', color: '#fff', border: '1.5px solid #000' })}>
+          <svg width="16" height="18" viewBox="0 0 814 1000" aria-hidden="true"><path fill="#fff" d="M788 341c-6 4-108 62-108 190 0 149 131 201 135 203-1 3-21 72-69 142-43 62-88 123-156 123s-86-40-164-40c-77 0-104 41-167 41s-106-57-156-127C45 790 0 668 0 552c0-186 121-285 240-285 63 0 116 42 156 42 38 0 97-44 169-44 27 0 125 2 189 95zM554 167c30-35 51-84 51-133 0-7-1-14-2-19-48 2-106 32-140 72-27 31-53 80-53 130 0 8 1 15 2 18 3 1 9 1 14 1 43 0 97-29 128-69z"/></svg>
+          {busy === 'apple' ? 'Opening Apple…' : 'Continue with Apple'}
+        </button>
+      </div>
+      <p style={{ fontSize: '0.72rem', color: '#64748b', margin: '8px 0 0 0', textAlign: 'center', lineHeight: 1.5 }}>
+        By continuing with Google or Apple you agree to our{' '}
+        <span onClick={onTerms} style={{ color: '#27ae60', textDecoration: 'underline', cursor: 'pointer' }}>Terms</span> and{' '}
+        <span onClick={onPrivacy} style={{ color: '#27ae60', textDecoration: 'underline', cursor: 'pointer' }}>Privacy Policy</span>.
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '16px 0 0 0', color: '#94a3b8', fontSize: '0.75rem' }}>
+        <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />or use your email<div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />
+      </div>
+    </div>
+  );
+}
 function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, globalSettings = {} }) {
   const [mode, setMode]                               = useState(initialMode || 'login');
   const [email, setEmail]                             = useState('');
@@ -1235,13 +1272,16 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
         {showTermsModal && <LegalModal type="terms" forceAccept onClose={function(){ setShowTermsModal(false); }} onAccept={function(){ setTermsAccepted(true); setShowTermsModal(false); }} />}
         {showPrivacyModal && <LegalModal type="privacy" forceAccept onClose={function(){ setShowPrivacyModal(false); }} onAccept={function(){ setShowPrivacyModal(false); }} />}
         <h3 style={{ color: '#0a2240', fontWeight: '800', fontSize: '1.05rem', margin: '0 0 4px 0' }}>
-          Create Your Account
+          Create your account
         </h3>
         <p style={{ color: '#64748b', fontSize: '0.80rem', margin: '0 0 20px 0' }}>
           Sign up to save properties, book inspections and connect with agents
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <SocialAuth onError={setError} onTerms={function(){ setShowTermsModal(true); }} onPrivacy={function(){ setShowPrivacyModal(true); }} />
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div className="gh-auth-grid">
           <div>
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Full Name *</label>
             <input
@@ -1298,6 +1338,7 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
               <option value='commercial'>Commercial space</option>
               <option value='land'>Buy land</option>
             </select>
+          </div>
           </div>
 
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', fontSize: '0.78rem', color: '#374151', lineHeight: 1.5 }}>
@@ -1377,6 +1418,8 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
           </button>
         </div>
       )}
+
+      {mode === 'login' && <SocialAuth onError={setError} onTerms={function(){ setShowTermsModal(true); }} onPrivacy={function(){ setShowPrivacyModal(true); }} />}
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
@@ -17025,6 +17068,45 @@ function AppContent() {
   const [ratingGhaId, setRatingGhaId]                       = useState(null);
   const [ratingInspectionId, setRatingInspectionId]         = useState(null);
   const [inspectionSuccessPage, setInspectionSuccessPage] = useState(null);
+  // Google / Apple sign-in finished: make sure there is a profile, then log the user in.
+  // An existing profile (agent, admin...) is never overwritten; new people start as customers.
+  const completeOAuth = async function(session, errMsg) {
+    clearOAuthPending();
+    if (!session || !session.user) {
+      if (errMsg && !/cancel|denied/i.test(errMsg)) { setShowNavAuth(true); alert('Sign-in did not complete: ' + errMsg); }
+      return;
+    }
+    var su = session.user;
+    var meta = su.user_metadata || {};
+    var name = meta.full_name || meta.name || [meta.given_name, meta.family_name].filter(Boolean).join(' ') || '';
+    localStorage.setItem('gh_token', session.access_token);
+    if (session.refresh_token) localStorage.setItem('gh_refresh_token', session.refresh_token);
+    var ghaRefCode = '';
+    try { ghaRefCode = (sessionStorage.getItem('gh_ref') || localStorage.getItem('gh_referral_code') || '').trim().toUpperCase(); } catch(e) {}
+    try {
+      await supabase.from('profiles').upsert([Object.assign({
+        id: su.id, email: (su.email || '').toLowerCase(), role: 'customer', full_name: name, status: 'active',
+      }, ghaRefCode ? { referred_by_gha: ghaRefCode } : {})], { onConflict: 'id', ignoreDuplicates: true });
+      try { sessionStorage.removeItem('gh_ref'); localStorage.removeItem('gh_referral_code'); } catch(e) {}
+    } catch(e) { /* the profile may already exist; /api/auth/me still answers with a safe default */ }
+    var u = { id: su.id, email: su.email, full_name: name, role: 'customer', phone: meta.phone || '' };
+    try {
+      var r = await fetch(API_URL + '/api/auth/me', { headers: { Authorization: 'Bearer ' + session.access_token } });
+      var d = r.ok ? await r.json() : null;
+      if (d && d.user) u = Object.assign(u, { role: d.user.role || 'customer', status: d.user.status, is_unlimited: d.user.is_unlimited });
+    } catch(e) { /* keep the customer default */ }
+    localStorage.setItem('gh_user', JSON.stringify(u));
+    setUser(u);
+    setShowNavAuth(false);
+    setAuthInitialMode(null);
+    if (u.role === 'agent') fetchAgentSubscription(u.id);
+    if (u.role === 'agent' && u.status === 'approved') navigateTab('upload');
+    else if (u.role === 'admin') navigateTab('admin');
+  };
+  // App only: the system browser hands the sign-in back through online.trygethome.app://
+  useEffect(function() {
+    return listenNativeOAuth(supabase, function(session, err) { completeOAuth(session, err); });
+  }, []);
   useEffect(function() {
     setAuthChecked(false);
     try {
@@ -17054,6 +17136,20 @@ function AppContent() {
         window.history.replaceState(null, '', window.location.pathname);
       }
       const hash = window.location.hash;
+      // Returning from Google / Apple on the web. Handled before the email-confirmation check,
+      // which would otherwise mistake these tokens for a confirmed email link.
+      const oauthReturn = new URLSearchParams(window.location.search).get('oauth') || (oauthPending() && (hash.includes('access_token') || /[?&#]error=/.test(window.location.href)) ? 'pending' : null);
+      if (oauthReturn && !hash.includes('type=recovery')) {
+        var returnUrl = window.location.href;
+        window.history.replaceState(null, '', window.location.pathname);
+        sessionFromUrl(supabase, returnUrl).then(function(r) {
+          if (r.session) return completeOAuth(r.session);
+          // Supabase may already have read the URL itself on start-up.
+          return supabase.auth.getSession().then(function(g) { return completeOAuth(g.data && g.data.session, r.error); });
+        }).catch(function(e) { completeOAuth(null, e && e.message); })
+          .finally(function() { setAuthChecked(true); });
+        return;
+      }
       // Recovery links contain both access_token AND type=recovery — check this first
       // so the email-confirmation branch below never steals and clears a recovery hash.
       if (hash.includes('type=recovery')) {
@@ -17825,6 +17921,10 @@ function AppContent() {
         h1, h2, h3, h4, h5, h6 { font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif !important; letter-spacing: -0.02em; }
         .gh-auth-form-inner { background: #fff; border: 1.5px solid #e8edf5; border-radius: 20px; padding: 28px 24px; box-shadow: 0 20px 56px rgba(10,34,64,0.10); width: 100%; display: block !important; }
         .gh-auth-form-inner form { display: flex !important; flex-direction: column !important; gap: 12px !important; }
+        .gh-auth-modal .gh-auth-form-inner { border: none !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
+        .gh-auth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
+        .gh-auth-grid > div:last-child { grid-column: 1 / -1; }
+        @media (max-width: 520px) { .gh-auth-grid { grid-template-columns: 1fr; } .gh-auth-modal { padding: 28px 20px !important; } }
         .gh-auth-form-inner input, .gh-auth-form-inner button[type="submit"] { width: 100% !important; display: block !important; pointer-events: all !important; font-size: 16px !important; }
         .gh-auth-form-inner button[type="submit"] { min-height: 52px !important; touch-action: manipulation !important; }
         .gh-card { animation: fadeUp 0.32s ease forwards; opacity: 0; }
@@ -18145,7 +18245,7 @@ function AppContent() {
       )}
       {showNavAuth && !user && (
         <div onClick={function(e){ if(e.target===e.currentTarget) setShowNavAuth(false); }} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(6,21,40,0.72)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div style={{ backgroundColor: '#fff', borderRadius: '22px', width: '100%', maxWidth: '440px', padding: '30px 26px', boxShadow: '0 32px 80px rgba(10,34,64,0.24)', position: 'relative', maxHeight: '92vh', overflowY: 'auto' }}>
+          <div className="gh-auth-modal" style={{ backgroundColor: '#fff', borderRadius: '22px', width: '100%', maxWidth: '580px', padding: '34px 32px', boxShadow: '0 32px 80px rgba(10,34,64,0.24)', position: 'relative', maxHeight: '92vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <button onClick={function(){ setShowNavAuth(false); setEmailConfirmed(false); }} className="gh-close-btn" title="Close" style={{ position: 'absolute', top: '14px', right: '14px', background: '#f0f4f8', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '1.1rem', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s' }}>×</button>
             {emailConfirmed && (
               <div style={{ backgroundColor: '#f0fff4', border: '2px solid #27ae60', borderRadius: '12px', padding: '16px', marginBottom: '16px', textAlign: 'center' }}>

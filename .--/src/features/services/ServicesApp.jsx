@@ -257,6 +257,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   }
   function submit(e) {
     e.preventDefault();
+    if (category === 'moving' && d.move_kind === 'goods' && !String(d.items || '').trim()) { setMsg({ err: true, text: 'Tell us what goods or materials you are moving' }); return; }
     if (f.pricing_mode === 'instant' && !opts) { compare(); return; }
     setBusy(true); setMsg(null);
     const body = payload();
@@ -343,8 +344,29 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
 
       {category === 'moving' && (
         <div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '4px 0 6px' }}>What are you moving?</div>
           <div style={S.grid(200)}>
-            <Field label="Bedrooms (size of move)"><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
+            {[['household', 'Home / household', 'Furniture, boxes, appliances'], ['office', 'Office', 'Desks, chairs, files, equipment'], ['goods', 'Goods & materials', 'Building materials, stock, produce, machines']].map(function (x) {
+              return <CheckCard key={x[0]} checked={(d.move_kind || 'household') === x[0]} title={x[1]} hint={x[2]} onChange={function () { setDet('move_kind', x[0]); }} />;
+            })}
+          </div>
+          {d.move_kind === 'goods' ? (
+            <div>
+              <div style={S.grid(200)}>
+                <Field label="Type of goods">
+                  {sel('', [<option key="" value="">Choose…</option>].concat(['Building materials (cement, blocks, rods, tiles)', 'Shop / business stock', 'Farm produce', 'Machinery / equipment', 'Furniture for sale', 'Raw materials', 'Other'].map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('goods_type', v); }, d.goods_type || '')}
+                </Field>
+                <Field label="Approximate weight">
+                  {sel('', [<option key="" value="">Not sure</option>].concat([['under_500kg', 'Under 500 kg'], ['500kg_1t', '500 kg – 1 tonne'], ['1t_3t', '1 – 3 tonnes'], ['3t_10t', '3 – 10 tonnes'], ['over_10t', 'Over 10 tonnes']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; })), function (v) { setDet('goods_weight', v); }, d.goods_weight || '')}
+                </Field>
+                <Field label="Loaders needed"><input style={S.input} type="number" min="0" max="12" value={d.workers_needed} onChange={function (e) { setDet('workers_needed', e.target.value); }} /></Field>
+              </div>
+              <Field label="What exactly are you moving? (required)"><textarea style={{ ...S.input, minHeight: 80 }} value={d.items || ''} onChange={function (e) { setDet('items', e.target.value); }} placeholder="e.g. 200 bags of cement and 50 lengths of 12mm iron rods; 30 cartons of drinks; 1 grinding machine" /></Field>
+            </div>
+          ) : (
+          <div>
+          <div style={S.grid(200)}>
+            <Field label={d.move_kind === 'office' ? 'Office rooms' : 'Bedrooms (size of move)'}><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
             <Field label="How full is the load?">
               {sel('', [['few', 'A few items'], ['some', 'Some furniture'], ['many', 'Lots of furniture'], ['full', 'Everything, packed full']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('volume', v); }, d.volume)}
             </Field>
@@ -352,6 +374,8 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
           </div>
           <Field label="Items to be moved"><textarea style={{ ...S.input, minHeight: 64 }} value={d.items || ''} onChange={function (e) { setDet('items', e.target.value); }} placeholder="Sofas, beds, wardrobes, boxes…" /></Field>
           <Field label="Furniture and appliances (sizes help us pick the right truck)"><textarea style={{ ...S.input, minHeight: 64 }} value={d.furniture || ''} onChange={function (e) { setDet('furniture', e.target.value); }} placeholder="2-door fridge, 32-inch TV, king size bed…" /></Field>
+          </div>
+          )}
           <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>What help do you need? Tick all that apply. The provider sees this before accepting.</div>
           <div style={S.grid(240)}>
             {[['packing_help', 'I need packing assistance', 'The team packs your items for you'], ['loading_help', 'I need loading and unloading help', null], ['heavy_items', 'Heavy items', 'Generator, safe, piano… choose which below'], ['electronics', 'Fridge, freezer, TV or other electronics', null], ['stairs', 'Stairs or no lift at either end', null]].map(function (x) {
