@@ -592,7 +592,18 @@ function BookingDetail({ id, onBack }) {
             <button style={S.btn} disabled={busy} onClick={function () { act('/pay', {}, null, function (r) { if (r.link) window.location.href = r.link; }); }}>Pay {naira(b.total_due || b.agreed_amount)} now</button>
             <button style={S.btnGhost} disabled={busy} onClick={function () { if (window.confirm('Look for a different provider?')) act('/decline-provider', {}, 'Looking for another provider…'); }}>Choose a different provider</button>
           </div>
-          {b.status === 'PAYMENT_PENDING' && <button style={{ ...S.btnGhost, marginTop: 8 }} disabled={busy} onClick={function () { act('/verify-payment', {}, 'Checked your payment.'); }}>I have paid, check my payment</button>}
+          {b.status === 'PAYMENT_PENDING' && <button style={{ ...S.btnGhost, marginTop: 8 }} disabled={busy} onClick={function () {
+            act('/verify-payment', {}, null, function (r) {
+              const out = {
+                paid: { text: 'Payment confirmed. Your booking is secured and your confirmation code is shown on this page.' },
+                pending: { err: true, text: "We haven't received your payment yet. Bank transfers and USSD can take a few minutes; please check again shortly." },
+                failed: { err: true, text: "Your payment didn't go through and you were not charged. Please tap the Pay button to try again." },
+                mismatch: { err: true, text: "We received a payment that doesn't match the amount due. Our team has been alerted and will contact you; please don't pay again." },
+                none: { err: true, text: "We couldn't find a payment for this booking. Tap the Pay button to start one." },
+              }[r && r.outcome] || { text: 'Payment checked.' };
+              setMsg(out);
+            });
+          }}>I have paid, check my payment</button>}
         </div>
       )}
 
