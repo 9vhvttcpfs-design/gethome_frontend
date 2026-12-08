@@ -1266,9 +1266,25 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
       </div>
     );
   }
+  // Login / Create Account / Create Agent Account switcher, shown on every form so users can move between them.
+  const modeTabs = (
+  <div style={{ display: 'flex', gap: '4px', marginBottom: '18px', backgroundColor: '#f0f4f8', borderRadius: '10px', padding: '3px' }}>
+    {[['login', null, 'Login'], ['customer', <Search size={14} />, 'Create Account'], ['signup', <Home size={14} />, 'Create Agent Account']].map(function([m, icon, lbl]) {
+      var active = mode === m;
+      return (
+        <button key={m} type="button"
+          onClick={function(){ setMode(m); setError(''); setShowResendVerification(false); setTermsAccepted(false); setConfirmPassword(''); }}
+          style={{ flex: 1, padding: '8px', borderRadius: '8px', border: 'none', backgroundColor: active ? '#0a2240' : '#f1f5f9', color: active ? '#fff' : '#374151', fontWeight: active ? '700' : '500', fontSize: '0.82rem', cursor: 'pointer', transition: 'all 0.18s', fontFamily: "'Inter', sans-serif", display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+          {icon}{lbl}
+        </button>
+      );
+    })}
+  </div>
+  );
   if (mode === 'customer') {
     return (
       <div className="gh-auth-form-inner">
+        {modeTabs}
         {showTermsModal && <LegalModal type="terms" forceAccept onClose={function(){ setShowTermsModal(false); }} onAccept={function(){ setTermsAccepted(true); setShowTermsModal(false); }} />}
         {showPrivacyModal && <LegalModal type="privacy" forceAccept onClose={function(){ setShowPrivacyModal(false); }} onAccept={function(){ setShowPrivacyModal(false); }} />}
         <h3 style={{ color: '#0a2240', fontWeight: '800', fontSize: '1.05rem', margin: '0 0 4px 0' }}>
@@ -1376,19 +1392,7 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
       {showTermsModal  && <LegalModal type="terms"   forceAccept onClose={function(){ setShowTermsModal(false);  }} onAccept={function(){ setTermsAccepted(true); setShowTermsModal(false);  }} />}
       {showPrivacyModal && <LegalModal type="privacy" forceAccept onClose={function(){ setShowPrivacyModal(false); }} onAccept={function(){ setShowPrivacyModal(false); }} />}
 
-      {/* Mode toggle */}
-      <div style={{ display: 'flex', gap: '4px', marginBottom: '18px', backgroundColor: '#f0f4f8', borderRadius: '10px', padding: '3px' }}>
-        {[['login', null, 'Login'], ['customer', <Search size={14} />, 'Create Account'], ['signup', <Home size={14} />, 'Create Agent Account']].map(function([m, icon, lbl]) {
-          var active = mode === m;
-          return (
-            <button key={m} type="button"
-              onClick={function(){ setMode(m); setError(''); setShowResendVerification(false); setTermsAccepted(false); setConfirmPassword(''); }}
-              style={{ flex: 1, padding: '8px', borderRadius: '8px', border: 'none', backgroundColor: active ? '#0a2240' : '#f1f5f9', color: active ? '#fff' : '#374151', fontWeight: active ? '700' : '500', fontSize: '0.82rem', cursor: 'pointer', transition: 'all 0.18s', fontFamily: "'Inter', sans-serif", display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
-              {icon}{lbl}
-            </button>
-          );
-        })}
-      </div>
+      {modeTabs}
 
       <h3 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '700', margin: '0 0 16px 0', textAlign: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.3px' }}>
         {mode === 'login' ? 'Welcome back' : 'Create your agent account'}
@@ -1444,7 +1448,7 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
             {agentType === 'agency' && (
               <div style={{ backgroundColor: '#eff6ff', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', border: '1px solid #bfdbfe' }}>
                 <p style={{ margin: 0, fontSize: '0.76rem', color: '#1e40af', lineHeight: 1.5 }}>
-                  <strong>Agency accounts</strong> list properties under your company name, have access to the Agency plan (₦35,000/month, up to 100 listings).
+                  <strong>Agency accounts</strong> list properties under your company name.
                 </p>
               </div>
             )}
@@ -3299,12 +3303,12 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
   var isGhana = activeCountry && activeCountry.code === 'GH';
   var isAgencyAccount = agentType === 'agency' || agentProfile?.agent_type === 'agency';
   // Which upgrade cards this agent should see:
-  // - Premium: only for non-agency agents currently on Free
+  // - Premium: any agent or agency currently on Free
   // - Agency: any agent currently on Free or Premium — account type does not
   //   gate which plans can be purchased.
   // - Unlimited: shown to everyone below (its own block handles the
   //   already-unlimited state), so no free/premium/agency gate applies to it.
-  var showPremiumCard = currentTier === 'free' && !isAgencyAccount;
+  var showPremiumCard = currentTier === 'free';
   var showAgencyCard  = currentTier === 'free' || currentTier === 'premium';
   console.log('AgentUpgradePanel - agentType prop:', agentType, '| agentProfile.agent_type:', agentProfile?.agent_type, '| isAgencyAccount:', isAgencyAccount, '| showAgencyCard:', showAgencyCard);
   var PLAN_BASE_PRICES = {
@@ -3412,13 +3416,6 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
           )}
         </div>
       ) : null}
-      {isAgencyAccount && (
-        <div style={{ backgroundColor: '#eff6ff', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', border: '1px solid #bfdbfe' }}>
-          <p style={{ margin: 0, fontSize: '0.76rem', color: '#1e40af', lineHeight: 1.5 }}>
-            As an agency you have access to our Agency Plan which allows up to 100 property listings.
-          </p>
-        </div>
-      )}
       {isDisapproved ? (
         <div style={{ backgroundColor: '#fff7ed', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
           <p style={{ color: '#c2410c', fontWeight: '700', fontSize: '0.84rem', margin: 0 }}>Your agent account has been suspended. Contact support to resolve this before subscribing.</p>
@@ -17496,7 +17493,6 @@ function AppContent() {
   const isAgent    = user?.role === 'agent' || user?.role === 'admin' || isMasterAdmin;
   const isApproved = user?.role === 'admin' || user?.status === 'approved' || isMasterAdmin;
   const isAdmin    = user?.role === 'admin' || isMasterAdmin;
-  const isAgencyAccount = user?.agent_type === 'agency';
   // Single source of truth for plan info on this screen too — same helper
   // AgentUploadPortal uses, so "Manage Plan" and the Upload Portal never disagree.
   const plan = getAgentPlan(user, { subscription_tier: agentTier });
@@ -17924,7 +17920,7 @@ function AppContent() {
         .gh-auth-modal .gh-auth-form-inner { border: none !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
         .gh-auth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
         .gh-auth-grid > div:last-child { grid-column: 1 / -1; }
-        @media (max-width: 520px) { .gh-auth-grid { grid-template-columns: 1fr; } .gh-auth-modal { padding: 28px 20px !important; } }
+        @media (max-width: 520px) { .gh-auth-grid { grid-template-columns: 1fr; } .gh-auth-modal { padding: 50px 18px 26px !important; } }
         .gh-auth-form-inner input, .gh-auth-form-inner button[type="submit"] { width: 100% !important; display: block !important; pointer-events: all !important; font-size: 16px !important; }
         .gh-auth-form-inner button[type="submit"] { min-height: 52px !important; touch-action: manipulation !important; }
         .gh-card { animation: fadeUp 0.32s ease forwards; opacity: 0; }
@@ -18245,7 +18241,7 @@ function AppContent() {
       )}
       {showNavAuth && !user && (
         <div onClick={function(e){ if(e.target===e.currentTarget) setShowNavAuth(false); }} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(6,21,40,0.72)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div className="gh-auth-modal" style={{ backgroundColor: '#fff', borderRadius: '22px', width: '100%', maxWidth: '580px', padding: '34px 32px', boxShadow: '0 32px 80px rgba(10,34,64,0.24)', position: 'relative', maxHeight: '92vh', overflowY: 'auto', boxSizing: 'border-box' }}>
+          <div className="gh-auth-modal" style={{ backgroundColor: '#fff', borderRadius: '22px', width: '100%', maxWidth: '580px', padding: '52px 32px 34px', boxShadow: '0 32px 80px rgba(10,34,64,0.24)', position: 'relative', maxHeight: '92vh', overflowY: 'auto', boxSizing: 'border-box' }}>
             <button onClick={function(){ setShowNavAuth(false); setEmailConfirmed(false); }} className="gh-close-btn" title="Close" style={{ position: 'absolute', top: '14px', right: '14px', background: '#f0f4f8', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', fontSize: '1.1rem', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s' }}>×</button>
             {emailConfirmed && (
               <div style={{ backgroundColor: '#f0fff4', border: '2px solid #27ae60', borderRadius: '12px', padding: '16px', marginBottom: '16px', textAlign: 'center' }}>
@@ -18940,15 +18936,8 @@ function AppContent() {
                 </div>
               ) : (
                 <div style={{ maxWidth: '780px', margin: '0 auto' }}>
-                  {isAgencyAccount && (
-                    <div style={{ backgroundColor: '#eff6ff', borderRadius: '10px', padding: '10px 14px', marginBottom: '14px', border: '1px solid #bfdbfe' }}>
-                      <p style={{ margin: 0, fontSize: '0.78rem', color: '#1e40af', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Building2 size={14} /> Agency accounts have access to the Agency Plan only, up to 100 listings per month.
-                      </p>
-                    </div>
-                  )}
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : (agentTier === 'premium' || isAgencyAccount) ? '1fr' : 'repeat(2,1fr)', gap: isMobile ? '14px' : '20px' }}>
-                    {Object.entries(AGENT_TIERS).filter(function([k]){ return k !== agentTier && k !== 'free' && (!isAgencyAccount || k === 'agency'); }).map(function([tierKey, tier]) {
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : agentTier === 'premium' ? '1fr' : 'repeat(2,1fr)', gap: isMobile ? '14px' : '20px' }}>
+                    {Object.entries(AGENT_TIERS).filter(function([k]){ return k !== agentTier && k !== 'free'; }).map(function([tierKey, tier]) {
                       var isGhana = activeCountry && activeCountry.code === 'GH';
                       var priceText = tierKey === 'premium' ? (isGhana ? 'GH₵ 73.84' : '₦ ' + PLAN_BASE_PRICES.premium.toLocaleString()) : (isGhana ? 'GH₵ 304.05' : '₦ ' + PLAN_BASE_PRICES.agency.toLocaleString());
                       var isPrimary = tierKey === 'premium' || agentTier === 'premium';
