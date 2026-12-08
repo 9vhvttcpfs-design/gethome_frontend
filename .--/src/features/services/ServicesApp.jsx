@@ -639,6 +639,13 @@ function BookingDetail({ id, onBack }) {
 
       {['SETTLEMENT_PENDING', 'SETTLED'].indexOf(b.status) !== -1 && <ReviewBox b={b} busy={busy} onSubmit={function (body) { return act('/review', body, 'Thanks for your review!'); }} />}
       {paid && b.payment && <Receipt id={b.id} />}
+      {b.can_reopen && (
+        <div style={{ ...S.card, borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' }}>
+          <h3 style={S.h3}>Changed your mind?</h3>
+          <p style={{ ...S.muted, margin: '0 0 10px' }}>You cancelled this booking before paying. Reopen it to carry on: if your provider is still free that day you keep the same provider and price and can pay straight away; otherwise we find you another provider.</p>
+          <button style={S.btn} disabled={busy} onClick={function () { act('/reopen', {}, 'Booking reopened. You can continue to payment.'); }}>Reopen booking</button>
+        </div>
+      )}
       {b.status === 'REFUNDED' && <div style={S.card}><h3 style={S.h3}>Refunded</h3><p style={S.muted}>Your refund has been processed. Banks can take a few working days to show it.</p></div>}
 
       {(paid || b.provider) && ['CANCELLED', 'REFUNDED', 'REJECTED', 'SETTLED'].indexOf(b.status) === -1 && <Messages id={b.id} />}
@@ -649,7 +656,7 @@ function BookingDetail({ id, onBack }) {
             const why = window.prompt(paid ? 'Cancelling a paid booking may carry a fee depending on timing (free more than 24 hours before the job). Why are you cancelling?' : 'Why are you cancelling?');
             if (why !== null) act('/cancel', { reason: why }, 'Booking cancelled.');
           }}>Cancel booking</button>
-          <span style={{ ...S.muted, marginLeft: 10 }}>{paid ? 'Free until 24 hours before the job; a fee applies after that.' : 'Free until you pay.'}</span>
+          <span style={{ ...S.muted, marginLeft: 10 }}>{paid ? 'Free until 24 hours before the job; a fee applies after that.' : 'Free until you pay. You can reopen it later if you change your mind.'}</span>
         </div>
       )}
 
