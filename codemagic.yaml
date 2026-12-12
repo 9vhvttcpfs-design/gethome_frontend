@@ -129,5 +129,6 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Upload only. External TestFlight review needs Beta test info filled in App Store Connect first.
+        submit_to_testflight: false
         submit_to_app_store: false
