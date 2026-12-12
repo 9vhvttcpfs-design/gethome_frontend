@@ -11,6 +11,7 @@ import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
 import ServicesApp from './features/services/ServicesApp';
 import AdminServices from './features/services/AdminServices';
+import { IdentityFix } from './features/services/shared';
 import { matchesCity } from './constants/cityAreas';
 import { gxSignupMeta, linkAttribution, attachAiSession } from './utils/growth';
 import { updateAdMobBanner } from './utils/admob';
@@ -5404,6 +5405,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             </p>
           </div>
         )}
+        <IdentityFix />
         <AgentUpgradePanel currentTier={agentTier} agentEmail={user?.email} agentId={user?.id} agentType={agentProfile?.agent_type || user?.agent_type} agentStatus={agentStatus} activePromo={activePromo} agentProfile={agentProfile} globalSettings={globalSettings} />
       </div>
       {renderListingsPanel()}

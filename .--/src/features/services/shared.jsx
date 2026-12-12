@@ -193,6 +193,138 @@ export function CheckCard({ checked, onChange, title, hint, compact }) {
     </label>
   );
 }
+// Identity name-check endpoints live outside /api/services.
+export function idApi(path, method, body) {
+  return fetch(API + '/api/identity' + path, {
+    method: method || 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('gh_token') },
+    body: body && method !== 'GET' ? JSON.stringify(body) : undefined,
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) { const e = new Error(j.error || 'Request failed (' + r.status + ')'); e.status = r.status; throw e; }
+      return j;
+    });
+  });
+}
+
+// Safety pop-up shown after payment, before the other person's contact details are released.
+// 'path' loads the wording from the server (it carries the right emergency numbers); onAccept saves the acceptance.
+export function SafetyNotice({ path, onAccept, onClose, busy }) {
+  const { data: n, error } = useLoad(function () { return api(path); }, [path]);
+  const [ok, setOk] = useState(false);
+  return (
+    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+      <div style={{ background: '#fff', borderRadius: 16, maxWidth: 520, width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: 18, boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
+        {error && !n && <div><Msg m={{ err: true, text: error }} /><button style={S.btnGhost} onClick={onClose}>Close</button></div>}
+        {!n && !error && <p style={S.muted}>Loading…</p>}
+        {n && (
+          <div>
+            <h3 style={{ ...S.h2, fontSize: '1.1rem' }}>🛡️ {n.title}</h3>
+            <p style={{ fontSize: '0.86rem', color: '#334155', margin: '0 0 10px' }}>{n.intro}</p>
+            {n.sections.map(function (sec) {
+              return (
+                <div key={sec.heading} style={{ marginBottom: 10 }}>
+                  <div style={{ fontWeight: 800, color: NAVY, fontSize: '0.9rem', marginBottom: 4 }}>{sec.heading}</div>
+                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.82rem', color: '#334155', lineHeight: 1.45 }}>{sec.bullets.map(function (b, i) { return <li key={i} style={{ marginBottom: 4 }}>{b}</li>; })}</ul>
+                </div>
+              );
+            })}
+            <CheckCard checked={ok} onChange={setOk} title={n.checkbox} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <button style={S.btn} disabled={!ok || busy} onClick={function () { onAccept(); }}>{n.button}</button>
+              <button style={S.btnGhost} onClick={onClose}>Not now</button>
+            </div>
+            <div style={{ ...S.muted, fontSize: '0.72rem', marginTop: 8 }}>Contact details stay hidden until you accept.</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// "Report a safety concern": goes straight to the GetHome team and does NOT pause the booking or the payout.
+// 'path' is e.g. /bookings/ID/safety-report (customer) or /jobs/ID/safety-report (provider, pass providerId).
+export function SafetyReportBox({ path, providerId }) {
+  const [open, setOpen] = useState(false);
+  const { data: cats } = useLoad(function () { return open ? api('/safety-report/categories') : Promise.resolve(null); }, [open]);
+  const [category, setCategory] = useState('');
+  const [details, setDetails] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [sent, setSent] = useState(false);
+  function send() {
+    setBusy(true); setMsg(null);
+    api(path, 'POST', Object.assign({ category: category, details: details, photo_paths: photos }, providerId ? { provider_id: providerId } : {}))
+      .then(function () { setSent(true); setCategory(''); setDetails(''); setPhotos([]); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  if (sent) return <div style={{ ...S.card, borderColor: GREEN }}><Msg m={{ text: 'Thank you. Your report has gone straight to the GetHome team and we will look into it.' }} /><button style={S.btnGhost} onClick={function () { setSent(false); setOpen(false); }}>Close</button></div>;
+  if (!open) return <div style={{ ...S.card, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><button style={{ ...S.btnGhost, borderColor: '#f59e0b', color: '#92400e' }} onClick={function () { setOpen(true); }}>🛡️ Report a safety concern</button><span style={S.muted}>Goes straight to GetHome. It does not pause your booking.</span></div>;
+  return (
+    <div style={{ ...S.card, borderColor: '#f59e0b' }}>
+      <h3 style={S.h3}>Report a safety concern</h3>
+      <p style={S.muted}>If you are in danger, leave and call the police first. Then tell us what happened. {cats ? 'You can report up to ' + cats.window_days + ' days after the job.' : ''}</p>
+      <Field label="What happened?"><select style={S.input} value={category} onChange={function (e) { setCategory(e.target.value); }}><option value="">Choose…</option>{((cats && cats.categories) || []).map(function (c) { return <option key={c.code} value={c.code}>{c.label}</option>; })}</select></Field>
+      <Field label={category === 'other' ? 'Describe what happened' : 'Tell us more (optional)'}><textarea style={{ ...S.input, minHeight: 70 }} value={details} onChange={function (e) { setDetails(e.target.value); }} /></Field>
+      <FilePicker label="Photos (optional)" purpose="dispute" max={6} paths={photos} onChange={setPhotos} />
+      <Msg m={msg} />
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button style={S.btnDanger} disabled={busy || !category || (category === 'other' && !details.trim())} onClick={send}>Send report</button>
+        <button style={S.btnGhost} onClick={function () { setOpen(false); }}>Close</button>
+      </div>
+    </div>
+  );
+}
+
+// Shown to agents and providers whose typed name does not match their official (NIMC / CAC) record.
+// They can correct the name, or replace a wrong NIN / RC number (which must be verified first).
+export function IdentityFix({ onChanged }) {
+  const { data, reload } = useLoad(function () { return idApi('/me').catch(function () { return { checks: [] }; }); }, []);
+  const [vals, setVals] = useState({});
+  const [ids, setIds] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const bad = ((data && data.checks) || []).filter(function (c) { return c.name_match === 'partial' || c.name_match === 'mismatch'; });
+  if (!bad.length) return null;
+  function run(call, ok) {
+    setBusy(true); setMsg(null);
+    return call.then(function () { setMsg({ text: ok }); return reload(); }).then(function () { if (onChanged) onChanged(); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  return (
+    <div style={{ ...S.card, borderColor: '#f59e0b', background: '#fffbeb' }}>
+      <h3 style={S.h3}>⚠️ Your details do not match your official record</h3>
+      <p style={S.muted}>We compare the name on your GetHome account with your NIN / CAC record. Fix it below so we can finish verifying you.</p>
+      <Msg m={msg} />
+      {bad.map(function (c) {
+        const key = c.subject_type + c.subject_id + c.kind;
+        const isNin = c.kind === 'nin';
+        return (
+          <div key={key} style={{ borderTop: '1px solid #fde68a', paddingTop: 10, marginTop: 10 }}>
+            <div style={{ fontWeight: 800, color: NAVY, fontSize: '0.88rem' }}>{c.label}</div>
+            <div style={{ fontSize: '0.82rem' }}>You entered: <strong>{c.your_value || '(empty)'}</strong></div>
+            <div style={{ fontSize: '0.82rem' }}>Official record: <strong>{c.official_value}</strong></div>
+            {c.review_status === 'correction_requested' && <div style={{ fontSize: '0.8rem', color: '#92400e', marginTop: 4 }}>GetHome asked you to fix this{c.note ? ': ' + c.note : '.'}</div>}
+            <Field label={isNin ? 'Correct name (exactly as on your NIN)' : 'Correct name (exactly as on your CAC record)'}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input style={{ ...S.input, flex: 1, minWidth: 200 }} value={vals[key] === undefined ? (c.your_value || '') : vals[key]} onChange={function (e) { setVals({ ...vals, [key]: e.target.value }); }} />
+                <button style={S.btn} disabled={busy || !(vals[key] || '').trim()} onClick={function () { run(idApi('/me/fix-name', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, name: vals[key] }), 'Name updated.'); }}>Update name</button>
+              </div>
+            </Field>
+            <Field label={isNin ? 'Or the NIN is wrong? Enter the right NIN (it must be verified first)' : 'Or the RC / BN number is wrong? Enter the right one (verify it first)'}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input style={{ ...S.input, flex: 1, minWidth: 200 }} inputMode={isNin ? 'numeric' : 'text'} value={ids[key] || ''} onChange={function (e) { setIds({ ...ids, [key]: e.target.value }); }} />
+                <button style={S.btnDark} disabled={busy || !(ids[key] || '').trim()} onClick={function () { run(idApi('/me/fix-id', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, number: ids[key] }), 'Number replaced.'); }}>Replace number</button>
+              </div>
+            </Field>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export const HEAVY_LABELS = { generator: 'Generator', safe: 'Safe', piano: 'Piano', deep_freezer: 'Deep freezer', washing_machine: 'Washing machine', ac_unit: 'Air conditioner', gym_equipment: 'Gym equipment', large_wardrobe: 'Large wardrobe' };
 export const CLEAN_LABELS = { deep_clean: 'Deep cleaning', inside_fridge: 'Inside the fridge', inside_oven: 'Inside the oven / cooker', windows: 'Windows and glass', laundry_ironing: 'Laundry and ironing', carpet_upholstery: 'Carpets and upholstery', balcony_outdoor: 'Balcony / outdoor area', post_construction: 'After building work', move_in_out: 'Move-in / move-out clean', bring_supplies: 'Provider brings supplies and equipment' };
 export const FUM_LABELS = { outdoor_garden: 'Outdoor / garden area', roof_ceiling: 'Roof and ceiling', kitchen_deep: 'Kitchen deep treatment', follow_up_visit: 'Follow-up visit', rodent_proofing: 'Rodent proofing', termite_treatment: 'Termite treatment' };

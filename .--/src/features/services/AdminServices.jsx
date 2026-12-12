@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, API, STYLE_TAG, naira, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, API, STYLE_TAG, naira, fmtDate, fmtDay, api, idApi, useLoad, Msg, Badge, Field, Stat, Tabs } from './shared';
 
 // Admin > GetHome Services Management. The server checks admin rights on every call.
 const A = function (path, method, body) { return api('/admin' + path, method, body); };
@@ -11,13 +11,14 @@ export default function AdminServices() {
     <div className="gs" style={{ fontFamily: 'inherit' }}>
       <style>{STYLE_TAG}</style>
       <h2 style={S.h2}>GetHome Services Management</h2>
-      <Tabs active={open ? '' : tab} onChange={function (t) { setOpen(null); setTab(t); }} tabs={[['overview', 'Overview'], ['providers', 'Providers'], ['bookings', 'Bookings'], ['disputes', 'Disputes'], ['finance', 'Financials'], ['config', 'Configuration'], ['alerts', 'Alerts & audit']]} />
+      <Tabs active={open ? '' : tab} onChange={function (t) { setOpen(null); setTab(t); }} tabs={[['overview', 'Overview'], ['providers', 'Providers'], ['bookings', 'Bookings'], ['disputes', 'Disputes'], ['safety', 'Safety reports'], ['finance', 'Financials'], ['config', 'Configuration'], ['alerts', 'Alerts & audit']]} />
       {open && open.type === 'provider' && <ProviderDetail id={open.id} onBack={function () { setOpen(null); }} />}
       {open && open.type === 'booking' && <BookingDetail id={open.id} onBack={function () { setOpen(null); }} />}
       {!open && tab === 'overview' && <Overview go={setTab} />}
       {!open && tab === 'providers' && <Providers onOpen={function (id) { setOpen({ type: 'provider', id: id }); }} />}
       {!open && tab === 'bookings' && <Bookings onOpen={function (id) { setOpen({ type: 'booking', id: id }); }} />}
       {!open && tab === 'disputes' && <Disputes onOpen={function (id) { setOpen({ type: 'booking', id: id }); }} />}
+      {!open && tab === 'safety' && <SafetyReports onOpen={function (id) { setOpen({ type: 'booking', id: id }); }} />}
       {!open && tab === 'finance' && <Finance />}
       {!open && tab === 'config' && <Config />}
       {!open && tab === 'alerts' && <Alerts />}
@@ -68,6 +69,7 @@ function Providers({ onOpen }) {
               <div style={{ fontWeight: 800, color: NAVY }}>{CAT[p.category_id].icon} {p.business_name || p.full_name} <span style={{ ...S.muted, fontWeight: 500 }}>· {p.base_city || ''}</span></div>
               <span style={{ fontWeight: 800, fontSize: '0.74rem', color: p.status === 'verified' ? '#15803d' : p.status === 'rejected' || p.status === 'suspended' ? '#dc2626' : '#b45309' }}>{p.status.replace('_', ' ').toUpperCase()}{p.is_online ? ' · ONLINE' : ''}</span>
             </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0' }}><NameBadge v={p.name_match} />{p.identity_check && p.identity_check.correction_requested && <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#b45309' }}>Correction requested</span>}{p.safety_reports && p.safety_reports.total > 0 && <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fff', background: p.safety_reports.open ? '#dc2626' : '#64748b', borderRadius: 10, padding: '2px 8px' }}>🛡️ {p.safety_reports.total} safety report{p.safety_reports.total > 1 ? 's' : ''}{p.safety_reports.open ? ' (' + p.safety_reports.open + ' open)' : ''}</span>}</div>
             <div style={S.muted}>{p.full_name} · {p.phone} · ★ {p.rating_count ? Number(p.rating_avg).toFixed(1) + ' (' + p.rating_count + ')' : 'no reviews'} · {p.jobs_completed} jobs · joined {fmtDate(p.created_at)}</div>
           </div>
         );
@@ -113,6 +115,14 @@ function ProviderDetail({ id, onBack }) {
           <div><strong>Bank:</strong> {p.account_number ? p.bank_name + ' · ' + p.account_number + ' · ' + p.account_name : 'not added'}</div>
         </div>
       </div>
+      <IdentityCard p={p} onDone={reload} />
+      {p.safety_reports && p.safety_reports.total > 0 && (
+        <div style={{ ...S.card, borderColor: p.safety_reports.open ? '#dc2626' : '#e2e8f0' }}>
+          <h3 style={S.h3}>🛡️ Safety reports against this provider ({p.safety_reports.total}, {p.safety_reports.open} open)</h3>
+          {p.safety_reports.items.map(function (r) { return <div key={r.id} style={{ fontSize: '0.82rem', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}><strong>{r.category.replace(/_/g, ' ')}</strong> · {r.status} · {fmtDate(r.created_at)}</div>; })}
+          <div style={S.muted}>Open the Safety reports tab to review them.</div>
+        </div>
+      )}
       <div style={S.card}>
         <h3 style={S.h3}>Documents</h3>
         {p.svc_provider_documents.length === 0 && <div style={S.muted}>None uploaded.</div>}
@@ -153,6 +163,89 @@ function ProviderDetail({ id, onBack }) {
         <Msg m={msg} />
         {p.reviews.length > 0 && <div style={{ marginTop: 12 }}><strong style={{ fontSize: '0.84rem' }}>Recent reviews</strong>{p.reviews.map(function (r, i) { return <div key={i} style={{ fontSize: '0.8rem' }}>{'★'.repeat(r.rating)} {r.comment}</div>; })}</div>}
       </div>
+    </div>
+  );
+}
+
+const MATCH_STYLE = { match: ['Name matches', '#15803d'], partial: ['Partial match', '#b45309'], mismatch: ['Name mismatch', '#dc2626'], accepted: ['Accepted by admin', '#1565c0'], unverified: ['ID not verified', '#b45309'], unknown: ['No ID data', '#64748b'] };
+function NameBadge({ v }) {
+  const m = MATCH_STYLE[v] || MATCH_STYLE.unknown;
+  return <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fff', background: m[1], borderRadius: 10, padding: '2px 8px' }}>{m[0]}</span>;
+}
+// Typed name vs the official NIMC / CAC name, with the admin actions: ask for a correction, accept the difference, or clear.
+function IdentityCard({ p, onDone }) {
+  const ic = p.identity_check;
+  const [msg, setMsg] = useState(null);
+  if (!ic) return null;
+  function send(kind, action) {
+    let note = '';
+    if (action === 'request_correction') { note = window.prompt('Tell the provider what to correct (they are notified):'); if (!note || !note.trim()) return; }
+    if (action === 'accept') { note = window.prompt('Reason for accepting this difference (recorded):'); if (!note || !note.trim()) return; }
+    idApi('/admin/review', 'POST', { subject_type: 'provider', subject_id: p.id, kind: kind, action: action, note: note }).then(function () { setMsg({ text: 'Saved.' }); onDone(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  function row(kind, title, typed, c, extra) {
+    const bad = c.name_match === 'partial' || c.name_match === 'mismatch';
+    return (
+      <div style={{ padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><strong style={{ fontSize: '0.86rem' }}>{title}</strong><NameBadge v={c.status === 'verified' ? c.name_match : (c.status === 'unverified' ? 'unverified' : 'unknown')} />{c.review_status === 'correction_requested' && <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#b45309' }}>Correction requested{c.review_note ? ': ' + c.review_note : ''}</span>}{c.review_status === 'accepted' && <span style={{ fontSize: '0.74rem', color: '#1565c0' }}>Reason: {c.review_note}</span>}</div>
+        <div style={{ fontSize: '0.82rem' }}>Typed by provider: <strong>{typed || '-'}</strong>{extra ? ' · ' + extra : ''}</div>
+        <div style={{ fontSize: '0.82rem' }}>Official record: <strong>{c.verified_name || (c.status === 'not_checked' ? 'not checked (' + (c.type || 'ID type') + ')' : 'no Prembly record on file')}</strong>{c.company_status ? ' · ' + c.company_status : ''}</div>
+        <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          {bad && <button style={S.btnGhost} onClick={function () { send(kind, 'request_correction'); }}>Request correction</button>}
+          {bad && <button style={S.btnGhost} onClick={function () { send(kind, 'accept'); }}>Accept difference</button>}
+          {c.review_status && <button style={S.btnGhost} onClick={function () { send(kind, 'clear'); }}>Clear review</button>}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={S.card}>
+      <h3 style={S.h3}>Identity check</h3>
+      {row('nin', 'Person (' + (ic.id.type || 'ID') + ')', p.full_name, ic.id, p.id_number ? 'ID ' + p.id_number : '')}
+      {ic.business && row('cac', 'Business registration', p.business_name, ic.business, ic.business.reg_no ? 'Reg ' + ic.business.reg_no : '')}
+      <div style={S.muted}>A provider cannot be verified while a name is a mismatch unless you accept the difference or they correct it.</div>
+      <Msg m={msg} />
+    </div>
+  );
+}
+
+function SafetyReports({ onOpen }) {
+  const [status, setStatus] = useState('');
+  const { data, error, reload } = useLoad(function () { return A('/safety-reports' + (status ? '?status=' + status : '')); }, [status]);
+  const [msg, setMsg] = useState(null);
+  function setS(id, st) {
+    let note = '';
+    if (st === 'resolved' || st === 'dismissed') { note = window.prompt('What was decided? (the person who reported is told)'); if (!note || !note.trim()) return; }
+    A('/safety-reports/' + id + '/status', 'POST', { status: st, note: note }).then(function () { setMsg({ text: 'Updated.' }); reload(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
+  }
+  return (
+    <div>
+      <div style={{ marginBottom: 10 }}><select style={{ ...S.input, width: 200 }} value={status} onChange={function (e) { setStatus(e.target.value); }}><option value="">All reports</option>{['open', 'reviewing', 'resolved', 'dismissed'].map(function (x) { return <option key={x} value={x}>{x}</option>; })}</select></div>
+      <Msg m={msg} />
+      {error && <Msg m={{ err: true, text: error }} />}
+      {(data || []).map(function (r) {
+        const live = r.status === 'open' || r.status === 'reviewing';
+        const n = r.reports_against_this_user || { total: 0 };
+        return (
+          <div key={r.id} style={{ ...S.card, borderColor: r.status === 'open' ? '#dc2626' : '#e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 800, color: NAVY }}>🛡️ {r.category.replace(/_/g, ' ')} · {r.svc_bookings ? r.svc_bookings.ref : ''}</div>
+              <span style={{ fontWeight: 800, fontSize: '0.74rem', color: r.status === 'open' ? '#dc2626' : r.status === 'reviewing' ? '#b45309' : '#64748b' }}>{r.status.toUpperCase()}</span>
+            </div>
+            <div style={S.muted}>Reported by the {r.reporter_role} on {fmtDate(r.created_at)} · against the {r.reporter_role === 'customer' ? 'provider' + (r.reported_name ? ' ' + r.reported_name : '') + (r.reported_phone ? ' (' + r.reported_phone + ')' : '') : 'customer'} · <strong style={{ color: n.total > 1 ? '#dc2626' : undefined }}>{n.total} report{n.total === 1 ? '' : 's'} against this person</strong></div>
+            {r.details && <p style={{ fontSize: '0.86rem', margin: '8px 0' }}>{r.details}</p>}
+            {(r.photo_urls || []).length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{r.photo_urls.map(function (u) { return <a key={u} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt="" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 8 }} /></a>; })}</div>}
+            {r.admin_note && <div style={{ fontSize: '0.8rem', marginTop: 6 }}><strong>Decision:</strong> {r.admin_note}</div>}
+            <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+              <button style={S.btnGhost} onClick={function () { onOpen(r.booking_id); }}>Open booking</button>
+              {r.status === 'open' && <button style={S.btnGhost} onClick={function () { setS(r.id, 'reviewing'); }}>Mark reviewing</button>}
+              {live && <button style={S.btn} onClick={function () { setS(r.id, 'resolved'); }}>Resolve</button>}
+              {live && <button style={S.btnGhost} onClick={function () { setS(r.id, 'dismissed'); }}>Dismiss</button>}
+            </div>
+          </div>
+        );
+      })}
+      {data && !data.length && <div style={S.card}><p style={S.muted}>No safety reports.</p></div>}
     </div>
   );
 }

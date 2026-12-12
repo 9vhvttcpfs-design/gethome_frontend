@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, SafetyNotice, SafetyReportBox, IdentityFix, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
@@ -14,6 +14,8 @@ const STATUS_COPY = {
   rejected: ['Not approved', 'Your registration was not approved. See the note below, fix the issue and contact GetHome.', '#dc2626'],
   suspended: ['Suspended', 'Your account is suspended. Contact GetHome support.', '#dc2626'],
 };
+const PAID_STATES = ['PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE', 'IN_PROGRESS', 'COMPLETED', 'SETTLEMENT_PENDING', 'SETTLED', 'DISPUTED'];
+let AUTO_SAFETY_JOB = null;   // the safety notice pops up by itself for one job at a time; the others show a button
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function ProviderPortal({ catalog, banks, startCategory }) {
@@ -439,7 +441,9 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
   const [safety, setSafety] = useState({ products_used: '', re_entry_hours: 4, ventilation_hours: 2, notes: '' });
   const [delivered, setDelivered] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const watch = useRef(null);
+  useEffect(function () { if (j.safety_required && kind === 'active' && !AUTO_SAFETY_JOB) { AUTO_SAFETY_JOB = j.id; setSafetyOpen(true); } if (!j.safety_required && AUTO_SAFETY_JOB === j.id) AUTO_SAFETY_JOB = null; }, [j.safety_required, j.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = j.details || {};
   function post(path, body, ok) {
     setBusy(true); setMsg(null);
@@ -523,7 +527,12 @@ function JobCard({ job: j, provider: p, kind, commission, onChange }) {
             </div>
           )}
         </div>
+      ) : j.safety_required ? (
+        <div style={{ marginTop: 8 }}><button style={S.btn} onClick={function () { setSafetyOpen(true); }}>🔒 Read the safety notice to see the address and customer contact</button></div>
       ) : kind !== 'history' && <div style={{ ...S.muted, marginTop: 6 }}>🔒 The exact address and customer contact appear after the customer pays.</div>}
+      {j.safety_required && safetyOpen && <SafetyNotice path={'/safety-notice?role=provider&booking_id=' + j.id + '&provider_id=' + p.id} busy={busy} onClose={function () { setSafetyOpen(false); AUTO_SAFETY_JOB = null; }}
+        onAccept={function () { post('/safety-ack', { accepted: true }, 'Thank you. The address and customer contact are now visible.').then(function (r) { if (r) { setSafetyOpen(false); AUTO_SAFETY_JOB = null; } }); }} />}
+      {PAID_STATES.indexOf(j.status) !== -1 && <SafetyReportBox path={'/jobs/' + j.id + '/safety-report'} providerId={p.id} />}
       <Msg m={msg} />
 
       {kind === 'offer' && j.pricing_mode === 'instant' && (
@@ -680,6 +689,7 @@ function ProfileTab({ p, catalog, banks, required, commission, onSaved }) {
   }
   return (
     <div>
+      <IdentityFix onChanged={onSaved} />
       <div style={S.card}>
         <h3 style={S.h3}>Verification documents</h3>
         <Msg m={msg} />

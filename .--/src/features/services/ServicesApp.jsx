@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, SafetyNotice, SafetyReportBox, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
@@ -485,6 +485,7 @@ function BookingDetail({ id, onBack }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const verified = useRef(false);
+  const [safetyHidden, setSafetyHidden] = useState(false);
 
   // Poll while something is happening.
   useEffect(function () {
@@ -512,6 +513,8 @@ function BookingDetail({ id, onBack }) {
   const canCancel = ['REQUESTED', 'MATCHING', 'PROVIDER_ACCEPTED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'PROVIDER_EN_ROUTE'].indexOf(b.status) !== -1;
   return (
     <div>
+      {b.safety_required && !safetyHidden && <SafetyNotice path={'/safety-notice?role=customer&booking_id=' + id} busy={busy} onClose={function () { setSafetyHidden(true); }}
+        onAccept={function () { act('/safety-ack', { accepted: true }, "Thank you. Your provider's contact details are now visible."); }} />}
       <button style={{ ...S.btnGhost, marginBottom: 10 }} onClick={onBack}>← My bookings</button>
       <div style={S.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -578,6 +581,7 @@ function BookingDetail({ id, onBack }) {
           <div style={S.muted}>★ {b.provider.rating_count ? Number(b.provider.rating_avg).toFixed(1) + ' (' + b.provider.rating_count + ' reviews)' : 'New provider'} · {b.provider.jobs_completed} jobs · team of {b.provider.team_size}</div>
           {b.vehicle && <div style={S.muted}>Vehicle: {b.vehicle.vehicle_type.replace('_', ' ')}{b.vehicle.plate_number ? ' · ' + b.vehicle.plate_number : ''}</div>}
           {b.provider.phone && <div style={{ marginTop: 6 }}>📞 <a href={'tel:' + b.provider.phone} style={{ color: DARK, fontWeight: 700 }}>{b.provider.phone}</a></div>}
+          {b.safety_required && <button style={{ ...S.btn, marginTop: 8 }} onClick={function () { setSafetyHidden(false); }}>🔒 Read the safety notice to see contact details</button>}
           {!paid && <div style={{ ...S.muted, marginTop: 6 }}>Contact details are shared after you pay.</div>}
         </div>
       )}
@@ -671,6 +675,8 @@ function BookingDetail({ id, onBack }) {
         </div>
       )}
 
+      {paid && b.provider && b.status !== 'REFUNDED' && <SafetyReportBox path={'/bookings/' + id + '/safety-report'} />}
+
       <div style={S.card}>
         <h3 style={S.h3}>Progress</h3>
         {(b.history || []).map(function (h, i) {
@@ -696,7 +702,7 @@ function ReportProblem({ onSubmit, busy, refund }) {
     <div style={{ width: '100%', marginTop: 8 }}>
       {refund && <p style={S.muted}>Use this if the provider did not carry out the job. GetHome checks what happened and refunds you if the job was not done. The provider is not paid while we review.</p>}
       <Field label={refund ? 'Why are you asking for a refund?' : 'What went wrong?'}><select style={S.input} value={reason} onChange={function (e) { setReason(e.target.value); }}>
-        <option value="">Choose…</option>{(refund ? ['Provider did not show up', 'Job was not carried out', 'Provider cancelled or cannot be reached', 'Job was only partly done', 'Other'] : ['Provider did not arrive', 'Job not done properly', 'Damage to my items or property', 'Quality complaint', 'Safety concern', 'Charged something else', 'Other']).map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>
+        <option value="">Choose…</option>{(refund ? ['Provider did not show up', 'Job was not carried out', 'Provider cancelled or cannot be reached', 'Job was only partly done', 'Other'] : ['Provider did not arrive', 'Job not done properly', 'Damage to my items or property', 'Quality complaint', 'Charged something else', 'Other']).map(function (x) { return <option key={x}>{x}</option>; })}</select></Field>
       <Field label="Tell us more"><textarea style={{ ...S.input, minHeight: 64 }} value={details} onChange={function (e) { setDetails(e.target.value); }} /></Field>
       <FilePicker label="Photos of the problem (optional)" purpose="dispute" max={6} paths={photos} onChange={setPhotos} />
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
