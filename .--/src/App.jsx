@@ -3576,7 +3576,6 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
                   'Unlimited property listings for ' + unlimitedDuration + ' months',
                   'No monthly subscription needed',
                   'All listing types, Rent, Sale, Shortlet',
-                  'GHA verification available on all listings',
                   'Featured listing option available',
                 ].map(function(feature, i) {
                   return (
@@ -18652,7 +18651,7 @@ function AppContent() {
                 )}
                 <div style={{ background: 'linear-gradient(135deg, #0a2240 0%, #0d2d4e 100%)', borderRadius: isMobile ? '16px' : '20px', padding: isMobile ? '22px 18px' : '40px', marginBottom: isMobile ? '24px' : '36px', border: '1px solid rgba(255,255,255,0.06)' }}>
                   <div style={{ textAlign: 'center', marginBottom: isMobile ? '18px' : '28px' }}>
-                    <h2 style={{ color: '#fff', fontSize: isMobile ? '1.05rem' : '1.4rem', fontWeight: '800', margin: '0 0 8px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.5px' }}>Why Pay Through GetHome?</h2>
+                    <h2 style={{ color: '#fff', fontSize: isMobile ? '1.05rem' : '1.4rem', fontWeight: '800', margin: '0 0 8px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.5px' }}>Why Choose GetHome?</h2>
                     <p style={{ color: 'rgba(255,255,255,0.48)', fontSize: isMobile ? '0.76rem' : '0.85rem', margin: 0, fontFamily: "'Inter', sans-serif" }}>Zero risk of agent fraud, your money is always protected.</p>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: isMobile ? '10px' : '16px' }}>
