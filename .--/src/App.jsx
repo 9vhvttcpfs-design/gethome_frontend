@@ -3793,7 +3793,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
     // has none of the subscription_* columns. Fetched in parallel and merged.
     return Promise.all([
       supabase.from('agents').select('phone, profile_photo_url, city, agent_type, agency_name, nin_verified, cac_verified').eq('id', user.id).single(),
-      supabase.from('profiles').select('subscription_tier, subscription_status, subscription_end, subscription_amount, is_unlimited, unlimited_listings, unlimited_expires_at, bank_name, bank_code, account_number, account_name, agent_type, agency_name').eq('id', user.id).single(),
+      supabase.from('profiles').select('subscription_tier, subscription_status, subscription_end, subscription_amount, is_unlimited, unlimited_listings, unlimited_expires_at, bank_name, bank_code, account_number, account_name, agent_type, agency_name, is_gethome_staff').eq('id', user.id).single(),
     ])
       .then(function(results) {
         var agentData = results[0] && results[0].data;
@@ -3815,6 +3815,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             is_unlimited: (subData && subData.is_unlimited) === true,
             unlimited_listings: (subData && subData.unlimited_listings) === true,
             unlimited_expires_at: (subData && subData.unlimited_expires_at) || null,
+            is_gethome_staff: (subData && subData.is_gethome_staff) === true,
             bank_name: (subData && subData.bank_name) || prev?.bank_name || null,
             bank_code: (subData && subData.bank_code) || prev?.bank_code || null,
             account_number: (subData && subData.account_number) || prev?.account_number || null,
@@ -4561,7 +4562,13 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             Check your name and add your phone number, profile photo and city so customers can recognize and trust you when they see your listings.
           </p>
 
-          <ProfileName currentName={user?.full_name} agencyName={agentProfile?.agency_name || user?.agency_name} isAgency={(agentProfile?.agent_type || user?.agent_type) === 'agency'} onChanged={fetchAgentProfile} />
+          {agentProfile?.is_gethome_staff ? (
+            <div style={{ marginBottom: '16px' }}>
+              <span style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#374151', marginBottom: 4 }}>Name</span>
+              <div style={{ fontWeight: 700, color: '#0a2240' }}>{user?.full_name || '-'}</div>
+              <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{agentProfile?.agency_name || 'GetHome Realestate'}. Your name and logo are managed by GetHome admin.</div>
+            </div>
+          ) : <ProfileName currentName={user?.full_name} agencyName={agentProfile?.agency_name || user?.agency_name} isAgency={(agentProfile?.agent_type || user?.agent_type) === 'agency'} onChanged={fetchAgentProfile} />}
 
           {/* Phone number */}
           <div style={{ marginBottom: '16px' }}>
@@ -4583,6 +4590,12 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
           </div>
 
           {/* Profile photo */}
+          {agentProfile?.is_gethome_staff ? (
+            <div style={{ marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <img src='/logo.png' alt='GetHome' style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #27ae60', backgroundColor: '#fff' }} />
+              <p style={{ margin: 0, fontSize: '0.76rem', color: '#64748b' }}>GetHome agents use the GetHome logo. It cannot be changed.</p>
+            </div>
+          ) : (
           <div style={{ marginBottom: '18px' }}>
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>
               Profile Photo
@@ -4627,6 +4640,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
               </div>
             </div>
           </div>
+          )}
 
           {/* City */}
           <div style={{ marginBottom: '18px' }}>
