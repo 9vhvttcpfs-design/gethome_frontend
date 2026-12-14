@@ -370,7 +370,7 @@ function DeleteAccountPage() {
       </div>
       <p style={{ color: '#94a3b8', fontSize: '0.76rem', textAlign: 'center' }}>
         Need help? Contact us at{' '}
-        <a href='mailto:support@trygethome.online' style={{ color: '#0a2240' }}>support@trygethome.online</a>
+        <a href='mailto:gethome.realest@gmail.com' style={{ color: '#0a2240' }}>gethome.realest@gmail.com</a>
       </p>
     </div>
   );
@@ -465,7 +465,7 @@ function TermsOfUsePage() {
         { title: '6. Agent Verification', body: 'All agents must submit valid government-issued ID before listing properties. Nigerian agents submit NIN (National Identification Number). Business registration documents are recommended. GetHome reserves the right to revoke agent status at any time for violations of these terms.' },
         { title: '7. Payments', body: 'All payments are processed securely through Flutterwave. Inspection fees and deposits are non-refundable except where GetHome determines a fraudulent listing was involved.' },
         { title: '8. Termination', body: 'GetHome may suspend or terminate your account at any time for violations of these terms. You may delete your account at any time via Profile → Settings → Delete My Account.' },
-        { title: '9. Contact', body: 'To report abuse or content violations contact support@trygethome.online. We respond to all reports within 24 hours.' },
+        { title: '9. Contact', body: 'To report abuse or content violations contact gethome.realest@gmail.com. We respond to all reports within 24 hours.' },
       ].map(function(section) {
         return (
           <div key={section.title} style={{ marginBottom: '24px' }}>
@@ -498,9 +498,9 @@ function SupportPage() {
         {
           icon: '✉',
           title: 'Email Support',
-          body: 'support@trygethome.online',
+          body: 'gethome.realest@gmail.com',
           sub: 'We respond within 24 hours',
-          href: 'mailto:support@trygethome.online',
+          href: 'mailto:gethome.realest@gmail.com',
         },
         {
           icon: '💬',
@@ -539,7 +539,7 @@ function SupportPage() {
           { q: 'How do I become a verified agent?', a: 'Register as an agent, submit your NIN and CAC documents, and our team will verify your account within 48 hours.' },
           { q: 'How does the escrow payment work?', a: 'When you make a deposit, funds are held securely by GetHome until both you and the agent confirm the transaction. Your money is protected throughout.' },
           { q: 'How do I delete my account?', a: 'Go to Profile → Settings → scroll to the bottom → tap Delete My Account. All your data will be permanently removed.' },
-          { q: 'I made a payment but it\'s not showing — what do I do?', a: 'Contact us immediately at support@trygethome.online with your payment reference number. We resolve payment issues within 2 hours.' },
+          { q: 'I made a payment but it\'s not showing — what do I do?', a: 'Contact us immediately at gethome.realest@gmail.com with your payment reference number. We resolve payment issues within 2 hours.' },
         ].map(function(faq, i) {
           return (
             <div key={i} style={{ marginBottom: '14px', paddingBottom: '14px', borderBottom: i < 4 ? '1px solid #e2e8f0' : 'none' }}>
@@ -4561,7 +4561,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             Check your name and add your phone number, profile photo and city so customers can recognize and trust you when they see your listings.
           </p>
 
-          <ProfileName currentName={user?.full_name} onChanged={fetchAgentProfile} />
+          <ProfileName currentName={user?.full_name} agencyName={agentProfile?.agency_name || user?.agency_name} isAgency={(agentProfile?.agent_type || user?.agent_type) === 'agency'} onChanged={fetchAgentProfile} />
 
           {/* Phone number */}
           <div style={{ marginBottom: '16px' }}>
@@ -5311,7 +5311,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                 )}
               </p>
               <p style={{ margin: 0, fontSize: '0.78rem', color: '#92400e' }}>
-                Contact your SA or email <strong>support@trygethome.online</strong> if you need help.
+                Contact your SA or email <strong>gethome.realest@gmail.com</strong> if you need help.
               </p>
             </div>
           ) : (

@@ -313,7 +313,7 @@ export function IdentityFix({ onChanged, token, nameOnly }) {
                 <button style={S.btn} disabled={busy || !(vals[key] || '').trim()} onClick={function () { run(idApi('/me/fix-name', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, name: vals[key] }, token), 'Name updated.'); }}>Update name</button>
               </div>
             </Field>
-            {nameOnly ? <div style={S.muted}>If your {isNin ? 'NIN' : 'RC / BN number'} itself is wrong, contact support@trygethome.online.</div> : (
+            {nameOnly ? <div style={S.muted}>If your {isNin ? 'NIN' : 'RC / BN number'} itself is wrong, contact gethome.realest@gmail.com.</div> : (
             <Field label={isNin ? 'Or the NIN is wrong? Enter the right NIN (it must be verified first)' : 'Or the RC / BN number is wrong? Enter the right one (verify it first)'}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input style={{ ...S.input, flex: 1, minWidth: 200 }} inputMode={isNin ? 'numeric' : 'text'} value={ids[key] || ''} onChange={function (e) { setIds({ ...ids, [key]: e.target.value }); }} />
@@ -329,13 +329,16 @@ export function IdentityFix({ onChanged, token, nameOnly }) {
 }
 
 // Complete Profile (approved agents): change your name / agency name. The server only accepts a name that matches NIMC / CAC.
-export function ProfileName({ currentName, onChanged }) {
+export function ProfileName({ currentName, agencyName, isAgency, onChanged }) {
   const { data, reload } = useLoad(function () { return idApi('/me').catch(function () { return { checks: [] }; }); }, []);
   const [vals, setVals] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   if (!data) return null;
   const checks = (data.checks || []).filter(function (c) { return c.subject_type === 'agent'; });
+  // Agencies registered with a CAC record, and agents under GetHome Realestate's CAC (they carry the company name),
+  // are never told we have no record.
+  const hasRecord = isAgency || /get\s*home\s*real\s*estate/i.test((agencyName || '') + ' | ' + (currentName || ''));
   const label = { display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#374151', marginBottom: 4 };
   function save(c) {
     setBusy(true); setMsg(null);
@@ -349,7 +352,7 @@ export function ProfileName({ currentName, onChanged }) {
         <div>
           <span style={label}>Name</span>
           <div style={{ fontWeight: 700, color: '#0a2240' }}>{currentName || '-'}</div>
-          <div style={S.muted}>We have no NIN / CAC record to check a new name against. To change it, contact support@trygethome.online.</div>
+          {!hasRecord && <div style={S.muted}>We have no NIN / CAC record to check a new name against. To change it, contact gethome.realest@gmail.com.</div>}
         </div>
       )}
       {checks.map(function (c) {
