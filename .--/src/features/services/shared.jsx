@@ -194,10 +194,10 @@ export function CheckCard({ checked, onChange, title, hint, compact }) {
   );
 }
 // Identity name-check endpoints live outside /api/services.
-export function idApi(path, method, body) {
+export function idApi(path, method, body, token) {
   return fetch(API + '/api/identity' + path, {
     method: method || 'GET',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('gh_token') },
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || localStorage.getItem('gh_token')) },
     body: body && method !== 'GET' ? JSON.stringify(body) : undefined,
   }).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
@@ -279,8 +279,9 @@ export function SafetyReportBox({ path, providerId }) {
 
 // Shown to agents and providers whose typed name does not match their official (NIMC / CAC) record.
 // They can correct the name, or replace a wrong NIN / RC number (which must be verified first).
-export function IdentityFix({ onChanged }) {
-  const { data, reload } = useLoad(function () { return idApi('/me').catch(function () { return { checks: [] }; }); }, []);
+// 'token' and 'nameOnly' are for agents awaiting approval (see PendingNameFix): name correction only, on a temporary sign-in.
+export function IdentityFix({ onChanged, token, nameOnly }) {
+  const { data, reload } = useLoad(function () { return idApi('/me', 'GET', null, token).catch(function () { return { checks: [] }; }); }, []);
   const [vals, setVals] = useState({});
   const [ids, setIds] = useState({});
   const [msg, setMsg] = useState(null);
@@ -309,18 +310,62 @@ export function IdentityFix({ onChanged }) {
             <Field label={isNin ? 'Correct name (exactly as on your NIN)' : 'Correct name (exactly as on your CAC record)'}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input style={{ ...S.input, flex: 1, minWidth: 200 }} value={vals[key] === undefined ? (c.your_value || '') : vals[key]} onChange={function (e) { setVals({ ...vals, [key]: e.target.value }); }} />
-                <button style={S.btn} disabled={busy || !(vals[key] || '').trim()} onClick={function () { run(idApi('/me/fix-name', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, name: vals[key] }), 'Name updated.'); }}>Update name</button>
+                <button style={S.btn} disabled={busy || !(vals[key] || '').trim()} onClick={function () { run(idApi('/me/fix-name', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, name: vals[key] }, token), 'Name updated.'); }}>Update name</button>
               </div>
             </Field>
+            {nameOnly ? <div style={S.muted}>If your {isNin ? 'NIN' : 'RC / BN number'} itself is wrong, contact support@trygethome.online.</div> : (
             <Field label={isNin ? 'Or the NIN is wrong? Enter the right NIN (it must be verified first)' : 'Or the RC / BN number is wrong? Enter the right one (verify it first)'}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input style={{ ...S.input, flex: 1, minWidth: 200 }} inputMode={isNin ? 'numeric' : 'text'} value={ids[key] || ''} onChange={function (e) { setIds({ ...ids, [key]: e.target.value }); }} />
-                <button style={S.btnDark} disabled={busy || !(ids[key] || '').trim()} onClick={function () { run(idApi('/me/fix-id', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, number: ids[key] }), 'Number replaced.'); }}>Replace number</button>
+                <button style={S.btnDark} disabled={busy || !(ids[key] || '').trim()} onClick={function () { run(idApi('/me/fix-id', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, number: ids[key] }, token), 'Number replaced.'); }}>Replace number</button>
               </div>
             </Field>
+            )}
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// Complete Profile (approved agents): change your name / agency name. The server only accepts a name that matches NIMC / CAC.
+export function ProfileName({ currentName, onChanged }) {
+  const { data, reload } = useLoad(function () { return idApi('/me').catch(function () { return { checks: [] }; }); }, []);
+  const [vals, setVals] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const checks = (data.checks || []).filter(function (c) { return c.subject_type === 'agent'; });
+  const label = { display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#374151', marginBottom: 4 };
+  function save(c) {
+    setBusy(true); setMsg(null);
+    idApi('/me/fix-name', 'POST', { subject_type: c.subject_type, subject_id: c.subject_id, kind: c.kind, name: vals[c.kind] })
+      .then(function () { setMsg({ text: 'Name updated.' }); setVals({}); return reload(); }).then(function () { if (onChanged) onChanged(); })
+      .catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  return (
+    <div style={{ marginBottom: 16 }}>
+      {!checks.length && (
+        <div>
+          <span style={label}>Name</span>
+          <div style={{ fontWeight: 700, color: '#0a2240' }}>{currentName || '-'}</div>
+          <div style={S.muted}>We have no NIN / CAC record to check a new name against. To change it, contact support@trygethome.online.</div>
+        </div>
+      )}
+      {checks.map(function (c) {
+        const value = vals[c.kind] === undefined ? (c.your_value || '') : vals[c.kind];
+        return (
+          <div key={c.kind} style={{ marginBottom: 12 }}>
+            <label style={label}>{c.kind === 'nin' ? 'Your name' : 'Agency name'}</label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input style={{ flex: 1, minWidth: 200, padding: '11px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 16, boxSizing: 'border-box' }} value={value} onChange={function (e) { setVals({ ...vals, [c.kind]: e.target.value }); }} />
+              <button type="button" style={S.btn} disabled={busy || !value.trim() || value.trim() === (c.your_value || '')} onClick={function () { save(c); }}>Change name</button>
+            </div>
+            <div style={{ ...S.muted, marginTop: 4 }}>Must match your {c.kind === 'nin' ? 'NIN' : 'CAC'} record: <strong>{c.official_value}</strong></div>
+          </div>
+        );
+      })}
+      <Msg m={msg} />
     </div>
   );
 }

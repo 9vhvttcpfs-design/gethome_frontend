@@ -11,7 +11,8 @@ import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
 import ServicesApp from './features/services/ServicesApp';
 import AdminServices from './features/services/AdminServices';
-import { IdentityFix } from './features/services/shared';
+import { IdentityFix, ProfileName } from './features/services/shared';
+import PendingNameFix, { offerPendingNameFix } from './features/services/PendingNameFix';
 import { matchesCity } from './constants/cityAreas';
 import { gxSignupMeta, linkAttribution, attachAiSession } from './utils/growth';
 import { updateAdMobBanner } from './utils/admob';
@@ -69,26 +70,27 @@ var formatWhatsAppNumber = function(number) {
 // Priority: agentProfile (fresh DB read) → localStorage cache → user object
 // (often the Supabase Auth user, whose metadata can be stale or null).
 var getAgentPlan = function(userObj, agentProfileObj) {
-  var tier = agentProfileObj?.subscription_tier ||
-    userObj?.subscription_tier ||
-    'free';
+  // 'free' is also the not-loaded-yet default, so it must not hide a paid plan already known on the user.
+  var profileTier = agentProfileObj?.subscription_tier;
+  var tier = (profileTier && profileTier !== 'free' ? profileTier : userObj?.subscription_tier) || 'free';
 
-  var isUnlimited = agentProfileObj?.is_unlimited === true ||
+  var isUnlimited = (agentProfileObj?.is_unlimited ?? userObj?.is_unlimited) === true ||
     agentProfileObj?.unlimited_listings === true ||
     tier === 'unlimited';
 
-  var unlimitedExpired = agentProfileObj?.unlimited_expires_at &&
-    new Date(agentProfileObj.unlimited_expires_at) < new Date();
+  var unlimitedUntil = agentProfileObj?.unlimited_expires_at || userObj?.unlimited_expires_at || null;
+  var unlimitedExpired = unlimitedUntil && new Date(unlimitedUntil) < new Date();
 
   if (isUnlimited && !unlimitedExpired) tier = 'unlimited';
 
   var status = agentProfileObj?.subscription_status ||
     userObj?.subscription_status || 'inactive';
 
-  var endDate = agentProfileObj?.unlimited_expires_at ||
+  // An unlimited plan is not ended by the date of an older paid plan.
+  var endDate = isUnlimited && !unlimitedExpired ? unlimitedUntil : (unlimitedUntil ||
     agentProfileObj?.subscription_end ||
     agentProfileObj?.subscription_expires_at ||
-    userObj?.subscription_end || null;
+    userObj?.subscription_end || null);
 
   var now = new Date();
   var isExpired = !!(endDate && new Date(endDate) < now);
@@ -1130,8 +1132,10 @@ function InlineAuthForm({ onSuccess, actionLabel = 'continue', initialMode, glob
       const status = agentProfile?.status || 'pending';
 
       if (role !== 'admin' && status !== 'approved') {
-        // Sign out server-side non-blocking so it cannot race against setError
-        supabase.auth.signOut().catch(() => {});
+        // Sign out server-side non-blocking so it cannot race against setError.
+        // A pending agent is then offered the name-fix card (after sign-out, which would otherwise end its session too).
+        const signedOut = supabase.auth.signOut().catch(() => {});
+        if (status !== 'rejected' && status !== 'disapproved') signedOut.then(() => offerPendingNameFix(email.trim().toLowerCase(), password));
         localStorage.removeItem('gh_token');
         localStorage.removeItem('gh_user');
         if (status === 'rejected') {
@@ -3447,7 +3451,7 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
   return (
     <div id="agent-upgrade-panel" style={{ ...cardStyle, padding: isMobile ? '16px' : '24px', marginTop: '24px' }}>
       <p style={{ margin: '0 0 6px 0', fontWeight: '800', color: '#0a2240', fontSize: isMobile ? '0.9rem' : '1rem' }}>{currentTier === 'free' ? 'Upgrade Your Agent Tier' : 'Renew Your Subscription'}</p>
-      <p style={{ color: '#64748b', fontSize: '0.82rem', margin: '0 0 16px 0' }}>Current plan: <strong style={{ color: '#27ae60' }}>{AGENT_TIERS[currentTier]?.label}</strong></p>
+      <p style={{ color: '#64748b', fontSize: '0.82rem', margin: '0 0 16px 0' }}>Current plan: <strong style={{ color: '#27ae60' }}>{currentTier === 'unlimited' ? '∞ Unlimited' : AGENT_TIERS[currentTier]?.label}</strong></p>
       {activePromo ? (
         <div style={{
           background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
@@ -3544,9 +3548,8 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
             window.__gethomeSettings?.unlimited_plan_duration_months ||
             6
           );
-          var isUnlimitedActive = agentProfile?.is_unlimited === true &&
-            agentProfile?.unlimited_expires_at &&
-            new Date(agentProfile.unlimited_expires_at) > new Date();
+          var isUnlimitedActive = (agentProfile?.is_unlimited === true || agentProfile?.unlimited_listings === true) &&
+            !(agentProfile?.unlimited_expires_at && new Date(agentProfile.unlimited_expires_at) < new Date());
 
           return (
             <div style={{ backgroundColor: '#faf5ff', borderRadius: '16px', padding: '20px', border: '2px solid #7e22ce', marginTop: '14px', position: 'relative', overflow: 'hidden' }}>
@@ -3591,7 +3594,7 @@ function AgentUpgradePanel({ currentTier, agentEmail, agentId, agentType, agentS
                 <div style={{ backgroundColor: '#f0fff4', borderRadius: '10px', padding: '10px 14px', border: '1px solid #bbf7d0', textAlign: 'center' }}>
                   <p style={{ margin: '0 0 2px 0', fontWeight: '800', color: '#166534', fontSize: '0.84rem' }}>∞ Unlimited Plan Active</p>
                   <p style={{ margin: 0, fontSize: '0.74rem', color: '#166534' }}>
-                    Expires: {new Date(agentProfile.unlimited_expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    {agentProfile.unlimited_expires_at ? 'Expires: ' + new Date(agentProfile.unlimited_expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : 'No expiry set'}
                   </p>
                 </div>
               ) : (
@@ -3756,6 +3759,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
   const [showFeaturedUpsell, setShowFeaturedUpsell] = useState(false);
   const [justPublishedProperty, setJustPublishedProperty] = useState(null);
   const [portalTab, setPortalTab]                   = useState('listings');
+  const [sectionMenu, setSectionMenu]               = useState(false);
   const [localIsApproved, setLocalIsApproved]       = useState(isApproved);
   const [agentStatus, setAgentStatus]               = useState(null);
   const [agentBankName, setAgentBankName]           = useState(user?.bank_name || '');
@@ -4194,6 +4198,8 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
     subscription_tier: agentTier,
     subscription_status: subscriptionStatus,
     subscription_end: subscriptionExpiresAt,
+    is_unlimited: agentProfile?.is_unlimited === true || agentProfile?.unlimited_listings === true || undefined,
+    unlimited_expires_at: agentProfile?.unlimited_expires_at,
   });
   var subTier = plan.tier;
   var subEnd = plan.endDate;
@@ -4486,6 +4492,9 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                 : <><CheckCircle size={12} color="#27ae60" /> Active · {daysLeft} days remaining · Expires {subEnd.toLocaleDateString()}</>}
             </p>
           )}
+          {subTier === 'unlimited' && !subEnd && (
+            <p style={{ margin: 0, fontSize: '0.74rem', color: planColor.color, opacity: 0.8 }}>Unlimited uploads · No expiry set</p>
+          )}
           {subTier === 'free' && (
             <p style={{ margin: 0, fontSize: '0.74rem', color: '#94a3b8' }}>Upgrade to list more properties</p>
           )}
@@ -4502,61 +4511,57 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
           )}
         </div>
       </div>
-      {effectivelyUnlimited && (
-        <div style={{ backgroundColor: '#faf5ff', borderRadius: '12px', padding: '12px 16px', marginBottom: '14px', border: '2px solid #7e22ce' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <p style={{ margin: '0 0 2px 0', fontSize: '0.68rem', fontWeight: '800', color: '#7e22ce', textTransform: 'uppercase' }}>Current Plan</p>
-              <p style={{ margin: '0 0 4px 0', fontWeight: '900', color: '#7e22ce', fontSize: '1.05rem' }}>∞ Unlimited Plan</p>
-              <p style={{ margin: 0, fontSize: '0.74rem', color: '#6b21a8' }}>
-                ✓ Unlimited uploads ·
-                {agentProfile?.unlimited_expires_at
-                  ? ' Expires ' + new Date(agentProfile.unlimited_expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
-                  : ' No expiry set'}
-              </p>
-            </div>
-            <span style={{ backgroundColor: '#7e22ce', color: '#fff', borderRadius: '20px', padding: '4px 12px', fontSize: '0.70rem', fontWeight: '800' }}>
-              ACTIVE
-            </span>
-          </div>
-        </div>
-      )}
-      {/* Portal sub-tabs */}
-      <div style={{ display: 'flex', gap: '6px', marginBottom: '20px', flexWrap: 'wrap' }}>
-        {[['listings', 'My Listings'], ['verify', 'Complete Profile'], ['account', 'Account Details']].map(function([t, label]) {
-          var active = (portalTab || 'listings') === t;
-          return (
-            <button key={t} onClick={function(){
-              setPortalTab(t);
-              if (t === 'account' && soldListings.length === 0) {
-                setSoldListingsLoading(true);
-                const token = localStorage.getItem('gh_token');
-                fetch(API_URL + '/api/agent/sold-listings', { headers: { Authorization: 'Bearer ' + token } })
-                  .then(function(r){ return r.json(); })
-                  .then(function(d){ setSoldListings(Array.isArray(d) ? d : (d.listings || [])); })
-                  .catch(function(){})
-                  .finally(function(){ setSoldListingsLoading(false); });
-              }
-            }}
-              style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', backgroundColor: active ? '#0a2240' : '#f1f5f9', color: active ? '#fff' : '#64748b', fontWeight: '600', fontSize: '0.80rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {label}
-              {t === 'listings' && (
-                <span style={{ backgroundColor: active ? 'rgba(255,255,255,0.18)' : planColor.bg, color: active ? '#fff' : planColor.color, border: '1px solid ' + (active ? 'rgba(255,255,255,0.3)' : planColor.border), borderRadius: '20px', padding: '1px 8px', fontSize: '0.62rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                  [{plan.tier.toUpperCase()}]
-                </span>
-              )}
+      {/* Portal sections: one bold dropdown */}
+      {(function() {
+        var sections = [['listings', 'My Listings'], ['verify', 'Complete Profile'], ['account', 'Account Details']];
+        var current = sections.find(function(x) { return x[0] === (portalTab || 'listings'); }) || sections[0];
+        var badge = <span style={{ backgroundColor: planColor.bg, color: planColor.color, border: '1px solid ' + planColor.border, borderRadius: '20px', padding: '2px 9px', fontSize: '0.66rem', fontWeight: '800' }}>{plan.tier.toUpperCase()}</span>;
+        var openSection = function(t) {
+          setSectionMenu(false);
+          setPortalTab(t);
+          if (t === 'account' && soldListings.length === 0) {
+            setSoldListingsLoading(true);
+            const token = localStorage.getItem('gh_token');
+            fetch(API_URL + '/api/agent/sold-listings', { headers: { Authorization: 'Bearer ' + token } })
+              .then(function(r){ return r.json(); })
+              .then(function(d){ setSoldListings(Array.isArray(d) ? d : (d.listings || [])); })
+              .catch(function(){})
+              .finally(function(){ setSoldListingsLoading(false); });
+          }
+        };
+        return (
+          <div style={{ position: 'relative', marginBottom: '20px', maxWidth: '360px' }}>
+            <button type="button" aria-haspopup="menu" aria-expanded={sectionMenu} onClick={function() { setSectionMenu(!sectionMenu); }}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '13px 18px', borderRadius: '12px', border: 'none', backgroundColor: '#0a2240', color: '#fff', fontWeight: '800', fontSize: '1rem', cursor: 'pointer' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{current[1]}{current[0] === 'listings' && badge}</span>
+              <span aria-hidden="true">{sectionMenu ? '▲' : '▼'}</span>
             </button>
-          );
-        })}
-      </div>
+            {sectionMenu && (
+              <div role="menu" style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '6px', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', boxShadow: '0 12px 32px rgba(10,34,64,0.18)', overflow: 'hidden', zIndex: 50 }}>
+                {sections.map(function(x) {
+                  var on = x[0] === current[0];
+                  return (
+                    <button key={x[0]} type="button" role="menuitem" onClick={function() { openSection(x[0]); }}
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', padding: '13px 18px', border: 'none', borderBottom: '1px solid #f1f5f9', backgroundColor: on ? '#f1f5f9' : '#fff', color: '#0a2240', fontWeight: '800', fontSize: '0.95rem', textAlign: 'left', cursor: 'pointer' }}>
+                      {x[1]}{x[0] === 'listings' && badge}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {portalTab === 'verify' ? (
         <div style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 2px 12px rgba(10,34,64,0.06)' }}>
           <h3 style={{ color: '#0a2240', fontWeight: '800', fontSize: '0.96rem', margin: '0 0 6px 0' }}>
             Complete Your Profile
           </h3>
           <p style={{ color: '#64748b', fontSize: '0.80rem', margin: '0 0 18px 0' }}>
-            Add your phone number, profile photo and city so customers can recognize and trust you when they see your listings.
+            Check your name and add your phone number, profile photo and city so customers can recognize and trust you when they see your listings.
           </p>
+
+          <ProfileName currentName={user?.full_name} onChanged={fetchAgentProfile} />
 
           {/* Phone number */}
           <div style={{ marginBottom: '16px' }}>
@@ -5368,7 +5373,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
             )}
           </div>
         )}
-        {plan.tier !== 'agency' && (
+        {plan.tier === 'free' && (
           <div style={{ backgroundColor: '#f8fafc', borderRadius: '12px', padding: '14px', marginTop: '16px', border: '1px solid #e2e8f0' }}>
             <p style={{ margin: '0 0 4px 0', fontWeight: '700', color: '#0a2240', fontSize: '0.84rem' }}>
               Current Plan: <span style={{ color: planColor.color }}>{plan.name}</span>
@@ -5389,7 +5394,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
           <div style={{ backgroundColor: '#f0fff4', borderRadius: '12px', padding: '10px 14px', marginTop: '12px', border: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <CheckCircle size={16} color="#27ae60" />
             <p style={{ margin: 0, fontSize: '0.78rem', color: '#166534', fontWeight: '600' }}>
-              {plan.name} · {plan.limit} listings available{plan.endDate ? ' · Expires ' + plan.endDate.toLocaleDateString() : ''}
+              {plan.name} · {plan.limit === Infinity ? 'Unlimited' : plan.limit} listings available{plan.endDate ? ' · Expires ' + plan.endDate.toLocaleDateString() : ''}
             </p>
           </div>
         )}
@@ -5405,7 +5410,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
           </div>
         )}
         <IdentityFix />
-        <AgentUpgradePanel currentTier={agentTier} agentEmail={user?.email} agentId={user?.id} agentType={agentProfile?.agent_type || user?.agent_type} agentStatus={agentStatus} activePromo={activePromo} agentProfile={agentProfile} globalSettings={globalSettings} />
+        <AgentUpgradePanel currentTier={plan.tier} agentEmail={user?.email} agentId={user?.id} agentType={agentProfile?.agent_type || user?.agent_type} agentStatus={agentStatus} activePromo={activePromo} agentProfile={agentProfile} globalSettings={globalSettings} />
       </div>
       {renderListingsPanel()}
       </div>
@@ -19058,20 +19063,20 @@ function AppContent() {
               </div>
             )}
             {user && isApproved ? (
-              agentTier === 'agency' ? (
+              plan.tier === 'agency' || plan.tier === 'unlimited' ? (
                 <div style={{ maxWidth: '500px', margin: '0 auto', ...cardStyle, padding: isMobile ? '24px 20px' : '36px 32px', textAlign: 'center' }}>
                   <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'center' }}><Award size={32} color="#f59e0b" /></div>
-                  <p style={{ fontWeight: '800', color: '#0a2240', fontSize: '1.1rem', margin: '0 0 8px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>You're on the Agency Plan</p>
-                  <p style={{ color: '#64748b', fontSize: '0.86rem', margin: '0 0 20px 0', fontFamily: "'Inter', sans-serif" }}>You're already on our highest tier with up to 100 listings. Manage your listings from the Upload tab.</p>
+                  <p style={{ fontWeight: '800', color: '#0a2240', fontSize: '1.1rem', margin: '0 0 8px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>You're on the {plan.name}</p>
+                  <p style={{ color: '#64748b', fontSize: '0.86rem', margin: '0 0 20px 0', fontFamily: "'Inter', sans-serif" }}>You're already on {plan.tier === 'unlimited' ? 'unlimited listings' : 'our highest tier with up to 100 listings'}. Manage your listings from the Upload tab.</p>
                   <button onClick={function(){ navigateTab('upload'); }} style={{ padding: '12px 28px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', fontSize: '0.88rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif", boxShadow: '0 4px 14px rgba(34,197,94,0.28)' }}>Go to Upload Tab</button>
                 </div>
               ) : (
                 <div style={{ maxWidth: '780px', margin: '0 auto' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : agentTier === 'premium' ? '1fr' : 'repeat(2,1fr)', gap: isMobile ? '14px' : '20px' }}>
-                    {Object.entries(AGENT_TIERS).filter(function([k]){ return k !== agentTier && k !== 'free'; }).map(function([tierKey, tier]) {
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : plan.tier === 'premium' ? '1fr' : 'repeat(2,1fr)', gap: isMobile ? '14px' : '20px' }}>
+                    {Object.entries(AGENT_TIERS).filter(function([k]){ return k !== plan.tier && k !== 'free'; }).map(function([tierKey, tier]) {
                       var isGhana = activeCountry && activeCountry.code === 'GH';
                       var priceText = tierKey === 'premium' ? (isGhana ? 'GH₵ 73.84' : '₦ ' + PLAN_BASE_PRICES.premium.toLocaleString()) : (isGhana ? 'GH₵ 304.05' : '₦ ' + PLAN_BASE_PRICES.agency.toLocaleString());
-                      var isPrimary = tierKey === 'premium' || agentTier === 'premium';
+                      var isPrimary = tierKey === 'premium' || plan.tier === 'premium';
                       // Same promo calc as AgentUpgradePanel.getPromoPrice — keeps this
                       // tab's pricing in sync with the Upload tab's upgrade panel instead
                       // of showing a hardcoded price that ignores an active promo.
@@ -19120,7 +19125,7 @@ function AppContent() {
                             } catch (err) {
                               alert('Error: ' + err.message);
                             }
-                          }} style={{ width: '100%', padding: '11px', backgroundColor: isPrimary ? '#22c55e' : '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', fontSize: '0.83rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif", boxShadow: isPrimary ? '0 4px 14px rgba(34,197,94,0.28)' : 'none', transition: 'all 0.18s' }}>{agentTier === 'free' ? 'Upgrade to ' + tier.label : 'Renew ' + tier.label}{promoPrice ? <span style={{ marginLeft: '4px', fontWeight: '400' }}>({activePromo.discount_percent}% off)</span> : null}</button>
+                          }} style={{ width: '100%', padding: '11px', backgroundColor: isPrimary ? '#22c55e' : '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', fontSize: '0.83rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif", boxShadow: isPrimary ? '0 4px 14px rgba(34,197,94,0.28)' : 'none', transition: 'all 0.18s' }}>{plan.tier === 'free' ? 'Upgrade to ' + tier.label : 'Renew ' + tier.label}{promoPrice ? <span style={{ marginLeft: '4px', fontWeight: '400' }}>({activePromo.discount_percent}% off)</span> : null}</button>
                         </div>
                       );
                     })}
@@ -19665,6 +19670,8 @@ function App() {
   return (
     <CountryProvider>
       <AppContent />
+      {/* Outside AppContent so its loading and error screens cannot remove it mid-login. */}
+      <PendingNameFix />
     </CountryProvider>
   );
 }

@@ -179,6 +179,10 @@ function IdentityCard({ p, onDone }) {
   if (!ic) return null;
   function send(kind, action) {
     let note = '';
+    if (action === 'use_official') {
+      const c = kind === 'nin' ? ic.id : ic.business;
+      if (!window.confirm('Change "' + ((kind === 'nin' ? p.full_name : p.business_name) || '(empty)') + '" to "' + c.verified_name + '"?\n\nOnly do this if you are sure this ' + (kind === 'nin' ? 'NIN' : 'RC/BN number') + ' belongs to this provider. If it may be someone else\'s, cancel and reject or suspend them instead.')) return;
+    }
     if (action === 'request_correction') { note = window.prompt('Tell the provider what to correct (they are notified):'); if (!note || !note.trim()) return; }
     if (action === 'accept') { note = window.prompt('Reason for accepting this difference (recorded):'); if (!note || !note.trim()) return; }
     idApi('/admin/review', 'POST', { subject_type: 'provider', subject_id: p.id, kind: kind, action: action, note: note }).then(function () { setMsg({ text: 'Saved.' }); onDone(); }).catch(function (e) { setMsg({ err: true, text: e.message }); });
@@ -191,6 +195,7 @@ function IdentityCard({ p, onDone }) {
         <div style={{ fontSize: '0.82rem' }}>Typed by provider: <strong>{typed || '-'}</strong>{extra ? ' · ' + extra : ''}</div>
         <div style={{ fontSize: '0.82rem' }}>Official record: <strong>{c.verified_name || (c.status === 'not_checked' ? 'not checked (' + (c.type || 'ID type') + ')' : 'no Prembly record on file')}</strong>{c.company_status ? ' · ' + c.company_status : ''}</div>
         <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          {bad && <button style={S.btnGhost} onClick={function () { send(kind, 'use_official'); }}>Use official name</button>}
           {bad && <button style={S.btnGhost} onClick={function () { send(kind, 'request_correction'); }}>Request correction</button>}
           {bad && <button style={S.btnGhost} onClick={function () { send(kind, 'accept'); }}>Accept difference</button>}
           {c.review_status && <button style={S.btnGhost} onClick={function () { send(kind, 'clear'); }}>Clear review</button>}
