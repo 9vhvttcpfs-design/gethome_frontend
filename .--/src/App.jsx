@@ -4294,78 +4294,75 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
       <>
       {/* The upload form (which normally shows these) is hidden when the plan has expired. */}
       {isExpired && successMsg && <div style={{ backgroundColor: '#f0fff4', border: '1.5px solid #86efac', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#166534', fontSize: '0.84rem', fontWeight: '600' }}>{successMsg}</p></div>}
-      {isExpired && errorMsg && <div style={{ backgroundColor: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#b91c1c', fontSize: '0.84rem', fontWeight: '600' }}>{errorMsg}</p></div>}
       {myListings.length > 0 ? (
-        <div style={{ ...cardStyle, padding: isMobile ? '16px' : '28px' }}>
-          <h3 style={{ color: '#0a2240', fontSize: isMobile ? '0.95rem' : '1.1rem', fontWeight: '800', margin: '0 0 16px 0' }}>Active Listings <span style={{ color: '#27ae60' }}>({myListings.length})</span></h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ ...cardStyle, padding: isMobile ? '16px 12px' : '28px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', margin: '0 0 16px 0', flexWrap: 'wrap' }}>
+            <h3 style={{ color: '#0a2240', fontSize: isMobile ? '1rem' : '1.15rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.3px' }}>Active Listings</h3>
+            <span style={{ backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '20px', padding: '3px 12px', fontSize: '0.74rem', fontWeight: '800' }}>{myListings.length} {myListings.length === 1 ? 'listing' : 'listings'}</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {myListings.map(function(p) {
               const isBeingDeleted = deletingId === p.id;
               const isBeingEdited = editingProperty?.id === p.id;
-              return (<div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', backgroundColor: isBeingEdited ? '#eff6ff' : '#f8fafc', borderRadius: '10px', border: `1.5px solid ${isBeingEdited ? '#93c5fd' : '#e2e8f0'}`, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-                {p.image_url && <img src={p.image_url} alt={p.title} loading="lazy" style={{ width: '52px', height: '52px', objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }} onError={function(e){ e.target.style.display = 'none'; }} />}
-                {p.video_url && !p.image_url && <div style={{ width: '52px', height: '52px', borderRadius: '8px', backgroundColor: '#0a2240', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', fontSize: '0.70rem', fontWeight: '700' }}>VIDEO</div>}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ margin: 0, fontWeight: '700', color: '#0a2240', fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title}</p>
-                  <p style={{ margin: '2px 0 4px 0', color: '#94a3b8', fontSize: '0.74rem' }}>{p.location} &bull; {fmtListingPrice(p.price)}</p>
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    {p.is_sold && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>SOLD</span>}
-                    {!p.is_sold && p.is_booked && <span style={{ fontSize: '0.62rem', backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>BOOKED</span>}
-                    {p.is_featured && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '10px', fontWeight: '700' }}>FEATURED</span>}
-                    {p.video_url && <span style={{ fontSize: '0.62rem', backgroundColor: '#eff6ff', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>VIDEO</span>}
-                    {isBeingEdited && <span style={{ fontSize: '0.62rem', backgroundColor: '#dbeafe', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>EDITING NOW</span>}
+              // Every action button shares one size and the row wraps to the screen width, so nothing runs off the edge.
+              const act = function(bg, color, border, off) {
+                return { flex: isMobile ? '1 1 calc(50% - 4px)' : '1 1 110px', minWidth: 0, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '10px 8px', minHeight: '42px', backgroundColor: bg, color: color, border: '1px solid ' + border, borderRadius: '10px', fontSize: '0.78rem', fontWeight: '700', cursor: off ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', fontFamily: "'Inter', sans-serif", opacity: off ? 0.6 : 1 };
+              };
+              const chip = function(bg, color, border, text) {
+                return <span style={{ fontSize: '0.64rem', backgroundColor: bg, color: color, border: '1px solid ' + border, padding: '3px 9px', borderRadius: '20px', fontWeight: '800', letterSpacing: '0.3px' }}>{text}</span>;
+              };
+              return (<div key={p.id} style={{ backgroundColor: isBeingEdited ? '#eff6ff' : '#fff', borderRadius: '14px', border: '1.5px solid ' + (isBeingEdited ? '#93c5fd' : '#e2e8f0'), boxShadow: '0 1px 6px rgba(10,34,64,0.05)', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: isMobile ? '12px' : '14px 16px' }}>
+                  {p.image_url
+                    ? <img src={p.image_url} alt={p.title} loading="lazy" style={{ width: isMobile ? '64px' : '76px', height: isMobile ? '64px' : '76px', objectFit: 'cover', borderRadius: '10px', flexShrink: 0, backgroundColor: '#f1f5f9' }} onError={function(e){ e.target.style.display = 'none'; }} />
+                    : <div style={{ width: isMobile ? '64px' : '76px', height: isMobile ? '64px' : '76px', borderRadius: '10px', backgroundColor: p.video_url ? '#0a2240' : '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: p.video_url ? '#fff' : '#94a3b8', fontSize: '0.68rem', fontWeight: '700' }}>{p.video_url ? 'VIDEO' : <Home size={22} />}</div>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: 0, fontWeight: '800', color: '#0a2240', fontSize: isMobile ? '0.9rem' : '0.95rem', lineHeight: 1.3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{p.title}</p>
+                    <p style={{ margin: '3px 0 0 0', color: '#64748b', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 }}><MapPin size={12} style={{ flexShrink: 0 }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.location}</span></p>
+                    <p style={{ margin: '4px 0 0 0', color: '#0a2240', fontSize: '0.9rem', fontWeight: '800' }}>{fmtListingPrice(p.price)}</p>
+                    <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '7px' }}>
+                      {p.is_sold && chip('#fef2f2', '#dc2626', '#fecaca', 'SOLD')}
+                      {!p.is_sold && p.is_booked && chip('#fffbeb', '#b45309', '#fde68a', 'BOOKED')}
+                      {p.is_featured && chip('#fef3c7', '#92400e', '#fcd34d', 'FEATURED')}
+                      {p.video_url && chip('#eff6ff', '#1e40af', '#bfdbfe', 'VIDEO')}
+                      {isBeingEdited && chip('#dbeafe', '#1e40af', '#93c5fd', 'EDITING NOW')}
+                    </div>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '6px', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  {!isExpired && <button
-                    onClick={function(){ enterEditMode(p); }}
-                    disabled={isBeingDeleted}
-                    style={{ padding: '7px 14px', backgroundColor: isBeingEdited ? '#dbeafe' : '#eff6ff', color: '#1e40af', border: `1px solid ${isBeingEdited ? '#93c5fd' : '#bfdbfe'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                  >
-                    {isBeingEdited ? 'Editing...' : 'Edit'}
-                  </button>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: isMobile ? '10px 12px 12px' : '12px 16px 14px', borderTop: '1px solid #f1f5f9', backgroundColor: '#fafbfc' }}>
+                  {!isExpired && (
+                    <button onClick={function(){ enterEditMode(p); }} disabled={isBeingDeleted}
+                      style={act(isBeingEdited ? '#dbeafe' : '#eff6ff', '#1e40af', isBeingEdited ? '#93c5fd' : '#bfdbfe', isBeingDeleted)}>
+                      {isBeingEdited ? 'Editing…' : 'Edit'}
+                    </button>
+                  )}
                   {!p.is_sold && (p.purpose || '').toLowerCase().trim() === 'shortlet' && (
-                    <button
-                      onClick={function(){ handleToggleBooked(p); }}
-                      disabled={isBeingDeleted || togglingBookedId === p.id}
-                      style={{ padding: '7px 14px', backgroundColor: p.is_booked ? '#fffbeb' : '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                    >
-                      {togglingBookedId === p.id ? 'Saving...' : (p.is_booked ? 'Remove Booked' : 'Mark Booked')}
+                    <button onClick={function(){ handleToggleBooked(p); }} disabled={isBeingDeleted || togglingBookedId === p.id}
+                      style={act('#fef3c7', '#92400e', '#fde68a', isBeingDeleted || togglingBookedId === p.id)}>
+                      {togglingBookedId === p.id ? 'Saving…' : (p.is_booked ? 'Remove Booked' : 'Mark Booked')}
                     </button>
                   )}
                   {!p.is_sold && (
-                    <button
-                      onClick={function(){ handleMarkSold(p); }}
-                      disabled={isBeingDeleted || markingSoldId === p.id}
-                      style={{ padding: '7px 14px', backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #86efac', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                    >
-                      {markingSoldId === p.id ? 'Saving...' : 'Mark Sold'}
+                    <button onClick={function(){ handleMarkSold(p); }} disabled={isBeingDeleted || markingSoldId === p.id}
+                      style={act('#f0fdf4', '#166534', '#86efac', isBeingDeleted || markingSoldId === p.id)}>
+                      {markingSoldId === p.id ? 'Saving…' : 'Mark Sold'}
                     </button>
                   )}
                   {!isAdmin && !p.is_featured && !p.is_sold && (
-                    <button
-                      onClick={function(){ handleFeaturedPayment(p); }}
-                      disabled={isBeingDeleted}
-                      style={{ padding: '7px 14px', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer' }}
-                    >
+                    <button onClick={function(){ handleFeaturedPayment(p); }} disabled={isBeingDeleted}
+                      style={act('#fffbeb', '#92400e', '#fde68a', isBeingDeleted)}>
                       Feature
                     </button>
                   )}
                   {isAdmin && (
-                    <button
-                      onClick={function(){ handleToggleFeatured(p.id, p.is_featured); }}
-                      disabled={isBeingDeleted}
-                      style={{ padding: '7px 14px', backgroundColor: p.is_featured ? '#f59e0b' : '#f8fafc', color: p.is_featured ? '#fff' : '#64748b', border: `1px solid ${p.is_featured ? '#f59e0b' : '#e2e8f0'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                    >
+                    <button onClick={function(){ handleToggleFeatured(p.id, p.is_featured); }} disabled={isBeingDeleted}
+                      style={act(p.is_featured ? '#f59e0b' : '#f8fafc', p.is_featured ? '#fff' : '#64748b', p.is_featured ? '#f59e0b' : '#e2e8f0', isBeingDeleted)}>
                       {p.is_featured ? 'Unfeature' : 'Feature'}
                     </button>
                   )}
-                  <button
-                    onClick={function(){ handleDelete(p); }}
-                    disabled={isBeingDeleted}
-                    style={{ padding: '7px 14px', backgroundColor: isBeingDeleted ? '#f1f5f9' : '#fef2f2', color: isBeingDeleted ? '#94a3b8' : '#ef4444', border: `1px solid ${isBeingDeleted ? '#e2e8f0' : '#fecaca'}`, borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: isBeingDeleted ? 'not-allowed' : 'pointer' }}
-                  >
-                    {isBeingDeleted ? 'Deleting...' : 'Delete'}
+                  <button onClick={function(){ handleDelete(p); }} disabled={isBeingDeleted}
+                    style={act(isBeingDeleted ? '#f1f5f9' : '#fef2f2', isBeingDeleted ? '#94a3b8' : '#dc2626', isBeingDeleted ? '#e2e8f0' : '#fecaca', isBeingDeleted)}>
+                    {isBeingDeleted ? 'Deleting…' : 'Delete'}
                   </button>
                 </div>
               </div>);
@@ -4383,6 +4380,19 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
   };
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
+      {/* Upload problems appear as a pop-up in the middle of the screen, so they are never missed at the top of a long form. */}
+      {(errorMsg || limitError) && (
+        <div onClick={function(e){ if (e.target === e.currentTarget) { setErrorMsg(''); setLimitError(''); } }}
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(6,21,40,0.6)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div role="alertdialog" aria-live="assertive" style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '24px 22px', width: '100%', maxWidth: '400px', boxShadow: '0 24px 64px rgba(10,34,64,0.35)', textAlign: 'center' }}>
+            <div style={{ width: '46px', height: '46px', borderRadius: '50%', backgroundColor: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}><AlertCircle size={24} color="#ef4444" /></div>
+            <h3 style={{ margin: '0 0 8px', color: '#0a2240', fontSize: '1.02rem', fontWeight: '800' }}>Please check this</h3>
+            <p style={{ margin: '0 0 18px', color: '#b91c1c', fontSize: '0.88rem', lineHeight: 1.55, fontWeight: '600' }}>{errorMsg || limitError}</p>
+            <button type="button" onClick={function(){ setErrorMsg(''); setLimitError(''); }}
+              style={{ width: '100%', padding: '12px', border: 'none', borderRadius: '10px', backgroundColor: '#0a2240', color: '#fff', fontWeight: '700', fontSize: '0.9rem', cursor: 'pointer' }}>OK</button>
+          </div>
+        </div>
+      )}
       {activePromo && (
         <div style={{
           backgroundColor: '#f59e0b',
@@ -4957,7 +4967,6 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
         <div style={{ ...cardStyle, padding: isMobile ? '18px 16px' : '32px', marginBottom: '24px' }}>
         {isEditMode && (<div style={{ backgroundColor: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: '10px', padding: '12px 16px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><p style={{ margin: 0, fontWeight: '700', color: '#1e40af', fontSize: '0.88rem' }}>Editing: {editingProperty.title}</p><button onClick={cancelEdit} style={{ backgroundColor: '#dbeafe', color: '#1e40af', border: '1px solid #93c5fd', padding: '6px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '600', cursor: 'pointer' }}>Cancel Edit</button></div>)}
         {successMsg && <div style={{ backgroundColor: '#f0fff4', border: '1.5px solid #86efac', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#166534', fontWeight: '600', fontSize: '0.86rem' }}>{successMsg}</p></div>}
-        {errorMsg && <div style={{ backgroundColor: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}><p style={{ margin: 0, color: '#b91c1c', fontWeight: '600', fontSize: '0.86rem' }}>{errorMsg}</p></div>}
         {/* No button in this form is type="submit" and nothing dispatches a
             synthetic submit event anymore — actual publishing happens via
             handleSubmit(), called directly from the agreement modal's
@@ -5377,11 +5386,6 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                   : (user?.verification_level || 'basic') === 'verified'
                   ? <div style={{ backgroundColor: '#f1f5f9', border: '1.5px solid #94a3b8', borderRadius: '10px', padding: '12px 16px', marginBottom: '12px' }}><p style={{ margin: 0, color: '#475569', fontWeight: '600', fontSize: '0.84rem' }}>Silver tier: You can post up to 15 listings.</p></div>
                   : null
-              )}
-              {limitError && (
-                <div style={{ backgroundColor: '#fef2f2', border: '2px solid #ef4444', borderRadius: '10px', padding: '14px 16px', marginBottom: '12px' }}>
-                  <p style={{ margin: 0, color: '#b91c1c', fontWeight: '700', fontSize: '0.88rem' }}>{limitError}</p>
-                </div>
               )}
               {(globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) &&
                (user?.agent_type === 'agency') && (
@@ -17619,8 +17623,8 @@ function AppContent() {
         } else if (payload.eventType === 'INSERT') {
           setProperties(function(prev) {
             // Replace optimistic insert with the complete row from Postgres
-            if (prev.some(function(item) { return item.id === payload.new.id; })) {
-              return prev.map(function(item) { return item.id === payload.new.id ? payload.new : item; });
+            if (prev.some(function(item) { return String(item.id) === String(payload.new.id); })) {
+              return prev.map(function(item) { return String(item.id) === String(payload.new.id) ? Object.assign({}, item, payload.new) : item; });
             }
             return [payload.new, ...prev];
           });
@@ -19065,7 +19069,7 @@ function AppContent() {
               </div>
             )}
             {user && isAgent
-              ? <AgentUploadPortal user={user} isApproved={isApproved} allProperties={properties} activePromo={activePromo} globalSettings={globalSettings} onListingPublished={function(p){ setProperties(prev => [p, ...prev]); }} onListingUpdated={function(p){ setProperties(prev => prev.map(x => x.id === p.id ? p : x)); }} onListingDeleted={function(id){ setProperties(prev => prev.filter(x => x.id !== id)); }} />
+              ? <AgentUploadPortal user={user} isApproved={isApproved} allProperties={properties} activePromo={activePromo} globalSettings={globalSettings} onListingPublished={function(p){ setProperties(function(prev) { var has = prev.some(function(x){ return String(x.id) === String(p.id); }); return has ? prev.map(function(x){ return String(x.id) === String(p.id) ? Object.assign({}, x, p) : x; }) : [p, ...prev]; }); }} onListingUpdated={function(p){ setProperties(prev => prev.map(x => x.id === p.id ? p : x)); }} onListingDeleted={function(id){ setProperties(prev => prev.filter(x => x.id !== id)); }} />
               : <div style={{ textAlign: 'center', padding: '60px 20px', maxWidth: '440px', margin: '0 auto' }}><h2 style={{ color: '#0a2240', fontSize: '1.3rem', fontWeight: '700', margin: '0 0 8px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.4px' }}>Agent Access Required</h2><p style={{ color: '#64748b', margin: '0 0 24px 0', fontSize: '0.88rem', fontFamily: "'Inter', sans-serif" }}>Sign in or create an agent account to upload listings.</p><InlineAuthForm actionLabel="access the upload portal" onSuccess={function(u){ setUser(u); localStorage.setItem('gh_user', JSON.stringify(u)); navigateTab('upload'); }} /></div>
             }
           </section>
