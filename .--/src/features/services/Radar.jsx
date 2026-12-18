@@ -19,7 +19,7 @@ const CSS = `
 `;
 
 // What each provider looks like on the radar, by service.
-const BLIP = { moving: '🚚', cleaning: '🧹', fumigation: '🐜' };
+const BLIP = { moving: '🚚', cleaning: '🧹', fumigation: '🐜', interior_decor: '🛋️', security_systems: '📹', solar: '☀️' };
 
 export function RadarView({ providers, radius, scanning, size, label, category }) {
   const emoji = BLIP[category] || null;

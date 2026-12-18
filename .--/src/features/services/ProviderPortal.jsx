@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, SafetyNotice, SafetyReportBox, IdentityFix, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, SafetyNotice, SafetyReportBox, IdentityFix, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
@@ -31,7 +31,7 @@ export default function ProviderPortal({ catalog, banks, startCategory }) {
     return <Register known={data.known_identity} wanted={wanted} catalog={catalog} banks={banks} required={data.required_documents} taken={have} onDone={function () { setRegistering(false); reload(); }} onCancel={list.length ? function () { setRegistering(false); } : null} commission={data.commission_pct} />;
   }
   const current = list.find(function (p) { return p.id === sel; }) || list[0];
-  const remaining = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return list.every(function (p) { return p.category_id !== c; }); });
+  const remaining = Object.keys(CAT).filter(function (c) { return list.every(function (p) { return p.category_id !== c; }); });
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -94,8 +94,9 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
   const extraHint = { electronics: [3000, 40], stairs: [2500, 30], heavy: [5000, 60], loading_help: [8000, 100], packing_help: [10000, 120], laundry_ironing: [3000, 40], carpet_upholstery: [8000, 100], inside_fridge: [2000, 30], inside_oven: [2000, 30], windows: [4000, 50], deep_clean: [6000, 80], follow_up_visit: [5000, 60], termite_treatment: [8000, 100], rodent_proofing: [6000, 80] };
   const unitPlaceholder = category === 'moving' ? 'e.g. ' + eg(400, 5) : 'e.g. ' + eg(4000, 50);
   const travelList = isGH ? GH_STATES : NG_STATES;
+  const quoteCat = QUOTE_CATS.indexOf(category) !== -1;
   const toggleSvc = function (code) {
-    setServices(function (cur) { return cur.some(function (x) { return x.subcategory_code === code; }) ? cur.filter(function (x) { return x.subcategory_code !== code; }) : cur.concat([{ subcategory_code: code, base_price: '', unit_price: '', quote_only: false, active: true }]); });
+    setServices(function (cur) { return cur.some(function (x) { return x.subcategory_code === code; }) ? cur.filter(function (x) { return x.subcategory_code !== code; }) : cur.concat([{ subcategory_code: code, base_price: '', unit_price: '', quote_only: quoteCat, active: true }]); });
   };
   const upd = function (arr, setArr, i, k, v) { setArr(arr.map(function (x, j) { return j === i ? Object.assign({}, x, { [k]: v }) : x; })); };
 
@@ -129,7 +130,8 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
       </div>
 
       <div style={S.card}>
-        <h3 style={S.h3}>Services and prices</h3>
+        <h3 style={S.h3}>{quoteCat ? 'Services you offer' : 'Services and prices'}</h3>
+        {quoteCat && <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '8px 10px', fontSize: '0.8rem', color: '#1e3a8a', margin: '6px 0' }}><strong>You quote every job yourself.</strong> Tick each service you offer. When a customer near you asks for it, you see their details, address area and photos, and send your own price with a short message. If they accept and pay, the job is yours. There are no fixed prices to set.</div>}
         <div style={S.muted}>Tick each service you offer and set what you charge, so customers see your price straight away. You can also send your own price when a customer asks for a quotation: you get those requests too, for every service you tick. GetHome keeps {commission}% of each completed job.</div>
         {subs.map(function (s) {
           const idx = services.findIndex(function (x) { return x.subcategory_code === s.code; });
@@ -137,7 +139,8 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           return (
             <div key={s.code} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
               <CheckCard checked={on} onChange={function () { toggleSvc(s.code); }} title={s.name} />
-              {on && (
+              {on && quoteCat && <div style={{ ...S.muted, marginTop: 4 }}>Quotation only: you will be asked to price this service for each customer.</div>}
+              {on && !quoteCat && (
                 <>
                 <div style={{ ...S.grid(150), marginTop: 6 }}>
                   <Field label={'Starting price (' + cs + ')'} hint={costHelp.base}><input style={S.input} type="number" min="0" placeholder={'e.g. ' + (category === 'moving' ? eg(20000, 250) : eg(10000, 120))} value={row.base_price} onChange={function (e) { upd(services, setServices, idx, 'base_price', e.target.value); }} /></Field>
@@ -276,7 +279,7 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
 }
 
 function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, commission, known }) {
-  const open = ['moving', 'cleaning', 'fumigation'].filter(function (c) { return taken.indexOf(c) === -1; });
+  const open = Object.keys(CAT).filter(function (c) { return taken.indexOf(c) === -1; });
   const [category, setCategory] = useState(open.indexOf(wanted) !== -1 ? wanted : open[0]);
   const [alsoFum, setAlsoFum] = useState(false);
   const [step, setStep] = useState('form');
@@ -332,7 +335,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
       <div style={S.card}>
         <h3 style={S.h3}>Documents</h3>
         <div style={S.muted}>Upload clear photos or PDFs. Required: {req.map(function (t) { return DOC_LABEL[t]; }).join(', ')}. A CAC certificate is optional, so independent cleaners and movers can skip it.{fumOn ? ' Your ID is used for your fumigation registration too.' : ''}</div>
-        {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance', 'business_reg'] : fumOn ? ['reference', 'business_reg', 'permit'] : ['reference', 'business_reg']).map(function (t) {
+        {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance', 'business_reg'] : (category === 'solar' || category === 'security_systems') ? ['reference', 'business_reg', 'certificate'] : fumOn ? ['reference', 'business_reg', 'permit'] : ['reference', 'business_reg']).map(function (t) {
           return <FilePicker key={category + t} label={DOC_LABEL[t] + (req.indexOf(t) !== -1 ? ' (required)' : ' (optional)')} purpose="doc" max={3} accept="image/*,application/pdf" paths={docs[t] || []} onChange={function (p) { setDocs(function (d) { return Object.assign({}, d, { [t]: p }); }); }} />;
         })}
       </div>

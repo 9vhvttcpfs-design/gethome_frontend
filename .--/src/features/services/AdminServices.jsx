@@ -35,7 +35,7 @@ function Overview({ go }) {
     <div>
       {attention.length > 0 && <div style={{ ...S.card, borderColor: GOLD, background: '#fffdf5' }}><strong>Needs your attention:</strong> {attention.map(function (x) { return <button key={x[0]} style={{ ...S.btnGhost, margin: '4px 6px 0 0' }} onClick={function () { go(x[2]); }}>{o[x[0]]} {x[1]}</button>; })}</div>}
       <div style={S.grid(150)}>
-        <Stat label="Total bookings" value={o.total} /><Stat label="Moving" value={o.moving} /><Stat label="Cleaning" value={o.cleaning} /><Stat label="Fumigation" value={o.fumigation} />
+        <Stat label="Total bookings" value={o.total} /><Stat label="Moving" value={o.moving} /><Stat label="Cleaning" value={o.cleaning} /><Stat label="Fumigation" value={o.fumigation} /><Stat label="Interior decor" value={o.interior_decor} /><Stat label="Security" value={o.security_systems} /><Stat label="Solar" value={o.solar} />
         <Stat label="Pending" value={o.pending} /><Stat label="Active jobs" value={o.active} /><Stat label="Completed" value={o.completed} /><Stat label="Cancelled / refunded" value={o.cancelled} /><Stat label="In dispute" value={o.disputed} tone="#dc2626" />
       </div>
       <h3 style={{ ...S.h3, marginTop: 16 }}>Money</h3>

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, SafetyNotice, SafetyReportBox, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, DECOR_SCOPE_LABELS, SECURITY_FEATURE_LABELS, SOLAR_NEED_LABELS, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, SafetyNotice, SafetyReportBox, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
@@ -37,7 +37,7 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
       if (!raw) return;
       let b;
       try { b = JSON.parse(raw); } catch (e) { return; }
-      if (!b || ['moving', 'cleaning', 'fumigation'].indexOf(b.category) === -1) return;
+      if (!b || !CAT[b.category]) return;
       let city = b.city || '', state = canonicalState(b.state) || '';
       String(b.address || '').split(',').map(function (x) { return x.trim(); }).forEach(function (part) {   // "Lekki, Lagos" -> city and state
         if (!state && canonicalState(part)) state = canonicalState(part);
@@ -197,7 +197,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
   const key = draftKey(user, category);
   const [saved] = useState(function () { return readDraft(key); });
   const todayStr = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
-  const blankF = function () { return { subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' }; };
+  const blankF = function () { return { subcategory_code: subs.length === 1 ? subs[0].code : '', city: defCity, state: stateOfCity(defCity) || (defCity === 'Abuja' ? 'FCT' : ''), address: '', dest_address: '', scheduled_date: '', scheduled_time: '09:00', pricing_mode: QUOTE_CATS.indexOf(category) !== -1 ? 'quote' : 'instant', distance_km: '', contact_name: (user && (user.full_name || user.name)) || '', contact_phone: (user && user.phone) || '', pickup_area: '', dest_area: '' }; };
   const blankD = function () { return { bedrooms: 2, bathrooms: 1, frequency: 'once', severity: 'medium', volume: 'some', workers_needed: 2 }; };
   const blankLoc = function () { return { lat: null, lng: null, dest_lat: null, dest_lng: null }; };
   const [f, setF] = useState(function () {
@@ -224,6 +224,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
     try { window.localStorage.removeItem(key); } catch (e) { /* nothing to remove */ }
     setF(blankF()); setD(blankD()); setLoc(blankLoc()); setPhotos([]); setRestored(false); setMsg(null);
   }
+  const isQuoteCat = QUOTE_CATS.indexOf(category) !== -1;
   setCurrency(currencyOfState(f.state));
   const [opts, setOpts] = useState(null);
   const [pick, setPick] = useState(null);
@@ -301,9 +302,11 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
         <Field label="Type of service">
           {sel('subcategory_code', [<option key="" value="">Choose…</option>].concat(subs.map(function (s) { return <option key={s.code} value={s.code}>{s.name}</option>; })))}
         </Field>
-        <Field label="How do you want to book?" hint={f.pricing_mode === 'instant' ? 'The first matching provider to accept gets the job. You see the confirmed price before paying.' : 'Providers send you their prices. You compare and pick one.'}>
+        {isQuoteCat ? (
+          <Field label="How booking works" hint="Providers see your details and photos, then send you a price. You compare and choose one."><div style={{ ...S.input, background: '#f8fafc' }}>By quotation</div></Field>
+        ) : <Field label="How do you want to book?" hint={f.pricing_mode === 'instant' ? 'The first matching provider to accept gets the job. You see the confirmed price before paying.' : 'Providers send you their prices. You compare and pick one.'}>
           {sel('pricing_mode', [<option key="i" value="instant">Instant booking</option>, <option key="q" value="quote">Request quotations (complicated jobs)</option>])}
-        </Field>
+        </Field>}
       </div>
 
       {unavailable && <div style={{ padding: '10px 12px', borderRadius: 10, margin: '4px 0 8px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '0.86rem', fontWeight: 600 }}>Service not yet available in {chosenState === 'FCT' ? 'the FCT (Abuja)' : chosenState + ' State'}. We have no verified {(CAT[category] || {}).name ? CAT[category].name.toLowerCase() : category} providers there yet, but we are expanding soon. Please pick another state.</div>}
@@ -338,7 +341,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
           {TIME_SLOTS.map(function (t) { return <option key={t[0]} value={t[0]}>{t[1]}</option>; })}
         </select></Field>
         <Field label="Property type">
-          {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : category === 'fumigation' ? ['Flat / apartment', 'Duplex / house', 'Office', 'Hotel / guest house', 'Shop / market stall', 'Restaurant / eatery', 'Warehouse / store', 'School', 'Church / mosque', 'Hospital / clinic', 'Land / plot', 'Farm', 'Estate / compound', 'Other'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
+          {sel('', [<option key="" value="">Choose…</option>].concat((category === 'moving' ? ['Room / studio', 'Flat / apartment', 'Duplex / house', 'Office', 'Shop'] : isQuoteCat ? ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Hotel / guest house', 'Estate / compound', 'Under construction', 'Other'] : category === 'fumigation' ? ['Flat / apartment', 'Duplex / house', 'Office', 'Hotel / guest house', 'Shop / market stall', 'Restaurant / eatery', 'Warehouse / store', 'School', 'Church / mosque', 'Hospital / clinic', 'Land / plot', 'Farm', 'Estate / compound', 'Other'] : ['Flat / apartment', 'Duplex / house', 'Office', 'Shop / commercial', 'Under construction']).map(function (x) { return <option key={x} value={x}>{x}</option>; })), function (v) { setDet('property_type', v); }, d.property_type || '')}
         </Field>
       </div>
 
@@ -396,7 +399,60 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
           )}
         </div>
       )}
-      {category !== 'moving' && (
+      {category === 'interior_decor' && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>Which spaces should be decorated? Tick all that apply.</div>
+          <div style={S.grid(200)}>
+            {Object.keys(DECOR_SCOPE_LABELS).map(function (k) {
+              const list = d.decor_scope || [];
+              return <CheckCard compact key={k} checked={list.indexOf(k) !== -1} title={DECOR_SCOPE_LABELS[k]} onChange={function (v) { setDet('decor_scope', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+            })}
+          </div>
+          <div style={{ ...S.grid(220), marginTop: 8 }}>
+            <Field label="Style you like"><input style={S.input} value={d.decor_style || ''} onChange={function (e) { setDet('decor_style', e.target.value); }} placeholder="e.g. modern, minimalist, African, classic" /></Field>
+            <Field label="Budget range (optional)" hint="Helps decorators suggest what fits."><input style={S.input} value={d.budget_range || ''} onChange={function (e) { setDet('budget_range', e.target.value); }} placeholder="e.g. 500,000 to 800,000" /></Field>
+            <Field label="Approx. size (sqm)"><input style={S.input} type="number" min="0" value={d.size_sqm || ''} onChange={function (e) { setDet('size_sqm', e.target.value); }} /></Field>
+          </div>
+          <CheckCard checked={!!d.supply_items} title="I want the decorator to supply the furniture and materials" onChange={function (v) { setDet('supply_items', v); }} />
+        </div>
+      )}
+      {category === 'security_systems' && (
+        <div>
+          <div style={S.grid(200)}>
+            <Field label="What do you need?">{sel('', [['new', 'A new installation'], ['upgrade', 'Upgrade or add to what I have'], ['repair', 'Repair or maintenance']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; }), function (v) { setDet('install_kind', v); }, d.install_kind || 'new')}</Field>
+            <Field label="Number of cameras (if known)"><input style={S.input} type="number" min="0" max="200" value={d.cameras_needed || ''} onChange={function (e) { setDet('cameras_needed', e.target.value); }} /></Field>
+            <Field label="Approx. size of property (sqm)"><input style={S.input} type="number" min="0" value={d.size_sqm || ''} onChange={function (e) { setDet('size_sqm', e.target.value); }} /></Field>
+          </div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>What should the system include? Tick all that apply.</div>
+          <div style={S.grid(230)}>
+            {Object.keys(SECURITY_FEATURE_LABELS).map(function (k) {
+              const list = d.security_features || [];
+              return <CheckCard key={k} checked={list.indexOf(k) !== -1} title={SECURITY_FEATURE_LABELS[k]} onChange={function (v) { setDet('security_features', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+            })}
+          </div>
+        </div>
+      )}
+      {category === 'solar' && (
+        <div>
+          <div style={S.grid(200)}>
+            <Field label="What is your main goal?">{sel('', [<option key="" value="">Choose…</option>].concat([['backup', 'Power backup when the light goes'], ['cut_bills', 'Reduce my electricity bill'], ['off_grid', 'Go fully off the grid']].map(function (x) { return <option key={x[0]} value={x[0]}>{x[1]}</option>; })), function (v) { setDet('solar_goal', v); }, d.solar_goal || '')}</Field>
+            <Field label="Monthly electricity / fuel spend (optional)"><input style={S.input} type="number" min="0" value={d.monthly_bill || ''} onChange={function (e) { setDet('monthly_bill', e.target.value); }} placeholder="e.g. 60000" /></Field>
+            <Field label="Roof type (optional)"><input style={S.input} value={d.roof_type || ''} onChange={function (e) { setDet('roof_type', e.target.value); }} placeholder="e.g. aluminium, concrete, tiles" /></Field>
+          </div>
+          <div style={{ fontWeight: 700, fontSize: '0.84rem', color: NAVY, margin: '12px 0 6px' }}>What should the system power? Tick all that apply.</div>
+          <div style={S.grid(230)}>
+            {Object.keys(SOLAR_NEED_LABELS).map(function (k) {
+              const list = d.solar_needs || [];
+              return <CheckCard key={k} checked={list.indexOf(k) !== -1} title={SOLAR_NEED_LABELS[k]} onChange={function (v) { setDet('solar_needs', v ? list.concat([k]) : list.filter(function (x) { return x !== k; })); }} />;
+            })}
+          </div>
+          <div style={{ ...S.grid(260), marginTop: 8 }}>
+            <CheckCard checked={!!d.battery_backup} title="I want battery backup" hint="Power at night and during outages" onChange={function (v) { setDet('battery_backup', v); }} />
+            <CheckCard checked={!!d.existing_inverter} title="I already have an inverter" onChange={function (v) { setDet('existing_inverter', v); }} />
+          </div>
+        </div>
+      )}
+      {category !== 'moving' && !isQuoteCat && (
         <div style={S.grid(180)}>
           <Field label={category === 'fumigation' ? 'Rooms / units (0 for open land)' : 'Bedrooms / rooms'}><input style={S.input} type="number" min="0" max="30" value={d.bedrooms} onChange={function (e) { setDet('bedrooms', e.target.value); }} /></Field>
           {category !== 'fumigation' && <Field label="Bathrooms"><input style={S.input} type="number" min="0" max="30" value={d.bathrooms} onChange={function (e) { setDet('bathrooms', e.target.value); }} /></Field>}
@@ -432,7 +488,7 @@ function BookingForm({ user, category, catalog, onBack, onDone, prefill }) {
         </div>
       )}
       <Field label="Anything else the provider should know?"><textarea style={{ ...S.input, minHeight: 64 }} value={d.notes || ''} onChange={function (e) { setDet('notes', e.target.value); }} /></Field>
-      <FilePicker label="Photos (optional, up to 6)" purpose="booking" max={6} paths={photos} onChange={setPhotos} />
+      <FilePicker label={isQuoteCat ? 'Photos of the place (recommended, up to 6). Providers quote more accurately with photos.' : 'Photos (optional, up to 6)'} purpose="booking" max={6} paths={photos} onChange={setPhotos} />
 
       {category === 'fumigation' && <div style={{ marginTop: 10, padding: 10, background: '#fffbeb', borderRadius: 10, fontSize: '0.78rem', color: '#92400e' }}>Safety first: you will get preparation, ventilation, re-entry and pet/child safety instructions once a provider is chosen. Only permitted fumigators are matched.</div>}
 

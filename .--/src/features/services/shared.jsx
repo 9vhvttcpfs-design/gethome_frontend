@@ -23,7 +23,15 @@ export const CAT = {
   moving: { name: 'Moving & Relocation', icon: '🚚', blurb: 'Trucks and professional movers, matched to the size of your move.' },
   cleaning: { name: 'Cleaning Services', icon: '🧹', blurb: 'Home, office and post-construction cleaning by verified cleaners.' },
   fumigation: { name: 'Fumigation Services', icon: '🛡️', blurb: 'Pest control by qualified, permitted fumigators.' },
+  interior_decor: { name: 'Interior Decor', icon: '🛋️', blurb: 'Interior design, finishing and styling. Decorators send you a quotation.' },
+  security_systems: { name: 'Security Systems', icon: '📹', blurb: 'CCTV cameras, alarms, electric fences and access control. Installers send you a quotation.' },
+  solar: { name: 'Solar & Inverter Installation', icon: '☀️', blurb: 'Solar panels, inverters and batteries. Installers send you a quotation.' },
 };
+// Services with no fixed or instant price: the customer describes the job and providers send a quotation.
+export const QUOTE_CATS = ['interior_decor', 'security_systems', 'solar'];
+export const DECOR_SCOPE_LABELS = { living_room: 'Living room', bedroom: 'Bedroom(s)', kitchen: 'Kitchen', bathroom: 'Bathroom(s)', office: 'Office', whole_home: 'The whole home', outdoor: 'Outdoor / balcony' };
+export const SECURITY_FEATURE_LABELS = { cctv: 'CCTV cameras', night_vision: 'Night vision', remote_view: 'View on my phone', alarm: 'Burglar alarm', electric_fence: 'Electric fence', access_control: 'Access control (cards / fingerprint)', intercom: 'Intercom / video doorbell', gate_automation: 'Automatic gate' };
+export const SOLAR_NEED_LABELS = { lights_fans: 'Lights and fans', tv_fridge: 'TV and refrigerator', freezer: 'Deep freezer', ac: 'Air conditioner(s)', pumping_machine: 'Water pumping machine', office_equipment: 'Office equipment', workshop: 'Workshop machines' };
 export const STATUS = {
   REQUESTED: ['Requested', '#64748b'], MATCHING: ['Finding a provider', '#b45309'], PROVIDER_ACCEPTED: ['Provider accepted', '#0369a1'],
   PAYMENT_PENDING: ['Awaiting payment', '#b45309'], PAYMENT_CONFIRMED: ['Paid, booking confirmed', '#15803d'], PROVIDER_EN_ROUTE: ['Provider on the way', '#0369a1'],
