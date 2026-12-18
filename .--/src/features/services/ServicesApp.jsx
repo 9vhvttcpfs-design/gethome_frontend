@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, DECOR_SCOPE_LABELS, SECURITY_FEATURE_LABELS, SOLAR_NEED_LABELS, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, SafetyNotice, SafetyReportBox, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, ProviderWork, DECOR_SCOPE_LABELS, SECURITY_FEATURE_LABELS, SOLAR_NEED_LABELS, STATUS, naira, setCurrency, currencyOfState, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, FilePicker, useGeo, STYLE_TAG, CheckCard, SafetyNotice, SafetyReportBox, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS } from './shared';
 import ProviderPortal from './ProviderPortal';
 import MapPicker from './MapPicker';
 import RadarFinder, { NearbyRadar } from './Radar';
@@ -604,6 +604,7 @@ function BookingDetail({ id, onBack }) {
                       <div style={{ fontSize: '1.25rem', fontWeight: 800, color: DARK, margin: '6px 0' }}>{naira(q.amount)}</div>
                       {q.eta && <div style={S.muted}>Arrival: {q.eta}</div>}
                       {q.message && <div style={{ ...S.muted, margin: '4px 0' }}>"{q.message}"</div>}
+                      <ProviderWork providerId={q.provider.id} />
                       <button style={{ ...S.btn, width: '100%', marginTop: 6 }} disabled={busy} onClick={function () { act('/quotes/' + q.id + '/accept', {}, 'Quotation accepted. Confirm and pay below.'); }}>Accept this quotation</button>
                     </div>
                   );

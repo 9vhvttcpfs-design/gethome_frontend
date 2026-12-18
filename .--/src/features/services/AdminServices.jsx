@@ -116,6 +116,18 @@ function ProviderDetail({ id, onBack }) {
         </div>
       </div>
       <IdentityCard p={p} onDone={reload} />
+      {(p.portfolio || []).length > 0 && (
+        <div style={S.card}>
+          <h3 style={S.h3}>Photos of their work ({p.portfolio.length})</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 8 }}>
+            {p.portfolio.map(function (x) {
+              return <div key={x.id}><a href={x.url} target="_blank" rel="noopener noreferrer"><img src={x.url} alt="" loading="lazy" style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8 }} /></a>
+                {x.caption && <div style={S.muted}>{x.caption}</div>}
+                <button type="button" style={{ ...S.btnGhost, padding: '2px 8px', fontSize: '0.7rem', marginTop: 2 }} onClick={function () { if (window.confirm('Remove this photo?')) A('/providers/' + id + '/portfolio/' + x.id, 'DELETE').then(reload).catch(function (e) { setMsg({ err: true, text: e.message }); }); }}>Remove</button></div>;
+            })}
+          </div>
+        </div>
+      )}
       {p.safety_reports && p.safety_reports.total > 0 && (
         <div style={{ ...S.card, borderColor: p.safety_reports.open ? '#dc2626' : '#e2e8f0' }}>
           <h3 style={S.h3}>🛡️ Safety reports against this provider ({p.safety_reports.total}, {p.safety_reports.open} open)</h3>
@@ -141,7 +153,14 @@ function ProviderDetail({ id, onBack }) {
       </div>
       <div style={S.card}>
         <h3 style={S.h3}>Services and areas</h3>
-        <div style={{ fontSize: '0.82rem' }}>{p.svc_provider_services.map(function (s) { return <div key={s.id}>{s.subcategory_code.replace(/_/g, ' ')}: start {naira(s.base_price)}, unit {naira(s.unit_price)}{s.quote_only ? ' (quote only)' : ''}{s.extras && (s.extras.electronics || s.extras.stairs || s.extras.heavy) ? ' · extras: electronics ' + naira(s.extras.electronics || 0) + ', stairs ' + naira(s.extras.stairs || 0) + ', heavy ' + naira(s.extras.heavy || 0) : ''}</div>; })}
+        <div style={{ fontSize: '0.82rem' }}>{p.svc_provider_services.map(function (s) { return <div key={s.id}>{(function () {
+          const st = s.approval_status || 'approved', col = st === 'approved' ? '#15803d' : st === 'rejected' ? '#dc2626' : '#b45309';
+          return <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginRight: 8, flexWrap: 'wrap' }}>
+            <strong style={{ color: col }}>{st === 'pending' ? 'NEEDS APPROVAL' : st.toUpperCase()}</strong>
+            {st !== 'approved' && <button type="button" style={{ ...S.btn, padding: '2px 10px', fontSize: '0.72rem' }} onClick={function () { A('/providers/' + id + '/services/' + s.subcategory_code + '/review', 'POST', { decision: 'approved' }).then(reload).catch(function (e) { setMsg({ err: true, text: e.message }); }); }}>Approve</button>}
+            {st !== 'rejected' && <button type="button" style={{ ...S.btnDanger, padding: '2px 10px', fontSize: '0.72rem' }} onClick={function () { const n = window.prompt('Why is this service not approved? The provider sees this.'); if (!n) return; A('/providers/' + id + '/services/' + s.subcategory_code + '/review', 'POST', { decision: 'rejected', note: n }).then(reload).catch(function (e) { setMsg({ err: true, text: e.message }); }); }}>Reject</button>}
+          </span>;
+        })()}{s.subcategory_code.replace(/_/g, ' ')}: start {naira(s.base_price)}, unit {naira(s.unit_price)}{s.quote_only ? ' (quote only)' : ''}{s.extras && (s.extras.electronics || s.extras.stairs || s.extras.heavy) ? ' · extras: electronics ' + naira(s.extras.electronics || 0) + ', stairs ' + naira(s.extras.stairs || 0) + ', heavy ' + naira(s.extras.heavy || 0) : ''}</div>; })}
           {(p.svc_provider_routes || []).length > 0 && (
             <div style={{ marginTop: 8 }}>
               <strong>Route prices ({p.svc_provider_routes.length})</strong>

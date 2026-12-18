@@ -86,6 +86,30 @@ export function Msg({ m }) {
   if (!m) return null;
   return <div style={{ padding: '10px 12px', borderRadius: 10, margin: '8px 0', fontSize: '0.84rem', fontWeight: 600, background: m.err ? '#fef2f2' : '#f0fdf4', color: m.err ? '#b91c1c' : '#166534', border: '1px solid ' + (m.err ? '#fecaca' : '#bbf7d0') }}>{m.text}</div>;
 }
+// A provider's photos of their work (optional for providers). Customers open them on demand.
+export function ProviderWork({ providerId }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  function toggle() {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    if (!data) api('/providers/' + providerId + '/portfolio').then(setData).catch(function () { setData({ items: [] }); });
+  }
+  if (!providerId) return null;
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" style={{ ...S.btnGhost, padding: '4px 10px', fontSize: '0.74rem' }} onClick={toggle}>{open ? 'Hide work photos' : '📷 See photos of their work'}</button>
+      {open && (!data ? <div style={S.muted}>Loading…</div> : data.items.length === 0 ? <div style={S.muted}>This provider has not added work photos yet.</div> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(96px,1fr))', gap: 6, marginTop: 6 }}>
+          {data.items.map(function (x) {
+            return <a key={x.id} href={x.url} target="_blank" rel="noopener noreferrer" title={x.caption || ''} style={{ display: 'block' }}><img src={x.url} alt={x.caption || 'Work photo'} loading="lazy" style={{ width: '100%', height: 96, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0' }} /></a>;
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+export const SERVICE_APPROVAL = { pending: ['Waiting for GetHome approval', '#b45309'], approved: ['Approved', '#15803d'], rejected: ['Not approved', '#dc2626'] };
 export function Badge({ status }) {
   const s = STATUS[status] || [status, '#64748b'];
   return <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 800, color: s[1], background: s[1] + '1a', whiteSpace: 'nowrap' }}>{s[0]}</span>;

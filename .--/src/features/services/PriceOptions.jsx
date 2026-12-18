@@ -1,4 +1,4 @@
-import { S, DARK, GREEN, GOLD, NAVY, naira, setCurrency } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, naira, setCurrency, ProviderWork } from './shared';
 
 // Compare providers by their own price for this exact job. The cheapest is preselected ("Best price"); the customer
 // can pick anyone else. Nothing is assigned until the customer confirms.
@@ -28,6 +28,7 @@ export default function PriceOptions({ data, value, onChange, }) {
                   {o.best && <span style={{ marginLeft: 8, background: GOLD, color: '#fff', borderRadius: 10, padding: '1px 8px', fontWeight: 800, fontSize: '0.68rem' }}>BEST PRICE</span>}
                   {o.route_price && <span style={{ marginLeft: 6, color: GREEN, fontWeight: 700 }}>· set price for this route</span>}
                 </div>
+                <div onClick={function (e) { e.preventDefault(); e.stopPropagation(); }}><ProviderWork providerId={o.provider_id} /></div>
                 {o.unavailable && o.unavailable.length > 0 && (
                   <div style={{ marginTop: 5, fontSize: '0.76rem', color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '5px 8px' }}>
                     ⚠ {o.name} does not offer: <strong>{o.unavailable.join(', ')}</strong>. {o.unavailable.length === 1 ? 'It is' : 'These are'} not added to the price.

@@ -10,7 +10,7 @@ import StartHere from './StartHere';
 const STAGES = ['new', 'qualified', 'permission_obtained', 'campaign_ready', 'contacted', 'interested', 'applied', 'approved', 'subscribed', 'lost'];
 const STAGE_LABEL = { new: 'Discovered', qualified: 'Qualified', permission_obtained: 'Permission Obtained', campaign_ready: 'Campaign Ready', contacted: 'Contacted', interested: 'Interested', applied: 'Registered', approved: 'Registered (verified)', subscribed: 'Subscribed', lost: 'Lost' };
 const MANUAL_STAGES = ['new', 'qualified', 'permission_obtained', 'campaign_ready', 'contacted', 'interested', 'lost'];
-const CATEGORIES = [['independent_agent', 'Independent agent'], ['established_agency', 'Established agency'], ['commercial_agent', 'Commercial agent'], ['residential_agent', 'Residential agent'], ['property_consultant', 'Property consultant'], ['other', 'Other']];
+const CATEGORIES = [['independent_agent', 'Independent agent'], ['established_agency', 'Established agency'], ['commercial_agent', 'Commercial agent'], ['residential_agent', 'Residential agent'], ['property_consultant', 'Property consultant'], ['moving_company', 'Moving company'], ['cleaning_company', 'Cleaning company'], ['fumigation_company', 'Fumigation company'], ['interior_decor_company', 'Interior decor company'], ['security_company', 'Security installer (CCTV, alarms)'], ['solar_company', 'Solar installer'], ['other', 'Other']];
 const REASONS = {
   legitimate_interest_not_enabled: 'Legitimate-interest email is switched off in Settings, and there is no recorded consent.',
   max_attempts_reached: 'The maximum number of unanswered attempts has been reached. Contact stops here.',
@@ -191,7 +191,7 @@ function ProspectPanel({ id, api, onClose, onChanged }) {
 
 function Prospects({ api, openId, setOpenId }) {
   const [list, setList] = useState({ prospects: [], total: 0 });
-  const [f, setF] = useState({ q: '', state: '', stage: '' });
+  const [f, setF] = useState({ q: '', state: '', stage: '', category: '' });
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState(null);
   const load = useCallback(function () {
@@ -210,6 +210,7 @@ function Prospects({ api, openId, setOpenId }) {
         <input style={Object.assign({}, input, { maxWidth: 220 })} placeholder="Search name, email, phone, site" value={f.q} onChange={function (e) { setF(Object.assign({}, f, { q: e.target.value })); }} />
         <StateSelect style={{ maxWidth: 170 }} value={f.state} onChange={function (v) { setF(Object.assign({}, f, { state: v })); }} />
         <select style={Object.assign({}, input, { maxWidth: 200 })} value={f.stage} onChange={function (e) { setF(Object.assign({}, f, { stage: e.target.value })); }}><option value="">All stages</option>{STAGES.map(function (s) { return <option key={s} value={s}>{STAGE_LABEL[s]}</option>; })}</select>
+        <select style={Object.assign({}, input, { maxWidth: 220 })} value={f.category} onChange={function (e) { setF(Object.assign({}, f, { category: e.target.value })); }}><option value="">All kinds of business</option>{CATEGORIES.map(function (c) { return <option key={c[0]} value={c[0]}>{c[1]}</option>; })}</select>
         <button style={btn} onClick={function () { setAdding(!adding); }}>{adding ? 'Cancel' : 'Add prospect'}</button>
         <button style={btnSec} onClick={exportCsv}>Export CSV</button>
       </div>

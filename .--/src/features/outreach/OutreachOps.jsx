@@ -128,7 +128,8 @@ export function Discovery({ go }) {
   async function find() {
     setMsg(null);
     if (f.adapter !== 'website' && !f.state) { setMsg({ text: 'Choose a state first.' }); return; }
-    const body = { adapter: f.adapter, state: f.state, city: f.city, target: f.target, limit: Number(f.limit) || 50 };
+    const body = { adapter: f.adapter, state: f.state, city: f.city, target: f.target.indexOf('svc:') === 0 ? 'agency' : f.target, limit: Number(f.limit) || 50 };
+    if (f.target.indexOf('svc:') === 0) body.service = f.target.slice(4);
     if (f.adapter === 'website') body.urls = f.urls.split(/\s+/).map(function (u) { return u.trim(); }).filter(Boolean);
     try { const job = await api('/outreach/discovery/jobs', 'POST', body); await runJob(job.id); }
     catch (e) { setMsg({ text: e.message }); }
@@ -148,7 +149,7 @@ export function Discovery({ go }) {
           <Field label="Search method"><select style={input} value={f.adapter} onChange={set('adapter')}>{adapters.filter(function (a) { return a.id !== 'provider'; }).map(function (a) { return <option key={a.id} value={a.id}>{a.label}</option>; })}</select></Field>
           <Field label="State or region"><StateSelect any="Choose a state" value={f.state} onChange={function (v) { setF(Object.assign({}, f, { state: v })); }} /></Field>
           <Field label="City (optional)"><input style={input} value={f.city} onChange={set('city')} /></Field>
-          <Field label="Looking for"><select style={input} value={f.target} onChange={set('target')}><option value="agency">Agencies</option><option value="agent">Independent agents</option><option value="both">Both</option></select></Field>
+          <Field label="Looking for"><select style={input} value={f.target} onChange={set('target')}><optgroup label="Real estate"><option value="agency">Agencies</option><option value="agent">Independent agents</option><option value="both">Both</option></optgroup><optgroup label="GetHome Services providers"><option value="svc:moving">Moving companies / movers</option><option value="svc:cleaning">Cleaning companies</option><option value="svc:fumigation">Fumigation / pest control</option><option value="svc:interior_decor">Interior decorators</option><option value="svc:security_systems">Security and CCTV installers</option><option value="svc:solar">Solar and inverter installers</option></optgroup></select></Field>
           <Field label="Add up to"><select style={input} value={f.limit} onChange={set('limit')}>{[25, 50, 100, 200].map(function (n) { return <option key={n} value={n}>{n} new prospects</option>; })}</select></Field>
         </div>
         {chosen && <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: 8 }}>{chosen.description} <em style={{ color: '#64748b' }}>{chosen.limits}</em></div>}
@@ -170,7 +171,7 @@ export function Discovery({ go }) {
         <Table rows={jobs.jobs} cols={[['Method', (r) => SOURCE_NAMES[r.adapter] || r.adapter], ['Where', (r) => [r.city, r.state].filter(Boolean).join(', ')], ['Status', (r) => r.status], ['Found', (r) => r.found_count], ['Added', (r) => r.inserted_count], ['Already had', (r) => r.duplicate_count], ['When', (r) => fmtDate(r.created_at)], ['Notes', (r) => r.error || '']]} />
       </Section>
       <Section title="Import a list you already have (CSV)">
-        <div style={{ fontSize: '0.76rem', color: '#64748b', marginBottom: 6 }}>Header row with: business_name, contact_person, category, state, city, email, phone, website, source_url, notes. Duplicates are merged, not re-added. Only import lists you are entitled to use.</div>
+        <div style={{ fontSize: '0.76rem', color: '#64748b', marginBottom: 6 }}>Header row with: business_name, contact_person, category, state, city, email, phone, website, source_url, notes. Category is one of: independent_agent, established_agency, commercial_agent, residential_agent, property_consultant, moving_company, cleaning_company, fumigation_company, interior_decor_company, security_company, solar_company, other. Duplicates are merged, not re-added. Only import lists you are entitled to use.</div>
         <textarea style={Object.assign({}, input, { fontFamily: 'monospace' })} rows={5} value={csv} onChange={function (e) { setCsv(e.target.value); }} placeholder={'business_name,email,phone,state,city,source_url\nPrime Haven,info@primehaven.ng,08031234567,Lagos,Ikeja,https://primehaven.ng/contact'} />
         <button style={Object.assign({}, btn, { marginTop: 6 })} onClick={importCsv}>Import</button>
       </Section>

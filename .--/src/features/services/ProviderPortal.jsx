@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, SafetyNotice, SafetyReportBox, IdentityFix, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
+import { S, DARK, GREEN, GOLD, NAVY, CAT, QUOTE_CATS, SERVICE_APPROVAL, API, naira, setCurrency, currencyOfState, currencySymbol, fmtDate, fmtDay, api, useLoad, Msg, Badge, Field, Stat, Tabs, FilePicker, CheckCard, SafetyNotice, SafetyReportBox, IdentityFix, HEAVY_LABELS, CLEAN_LABELS, FUM_LABELS, MOVE_EXTRA_LABELS } from './shared';
 import { Messages } from './ServicesApp';
 import MapPicker from './MapPicker';
 import LocationFields from './LocationFields';
@@ -139,6 +139,11 @@ function ProviderForm({ catalog, banks, category, initial, onSubmit, submitLabel
           return (
             <div key={s.code} style={{ borderTop: '1px solid #f1f5f9', padding: '8px 0' }}>
               <CheckCard checked={on} onChange={function () { toggleSvc(s.code); }} title={s.name} />
+              {on && edit && (function () {
+                const st = row.approval_status || 'new';
+                const lab = st === 'new' ? ['Will need GetHome approval after you save', '#b45309'] : SERVICE_APPROVAL[st] || SERVICE_APPROVAL.pending;
+                return <div style={{ fontSize: '0.76rem', fontWeight: 700, color: lab[1], margin: '4px 0 0 4px' }}>● {lab[0]}{st === 'rejected' && row.review_note ? ': ' + row.review_note : ''}{st === 'pending' ? '. You will be matched for it once approved.' : ''}</div>;
+              })()}
               {on && quoteCat && <div style={{ ...S.muted, marginTop: 4 }}>Quotation only: you will be asked to price this service for each customer.</div>}
               {on && !quoteCat && (
                 <>
@@ -287,6 +292,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
   const [fumCreated, setFumCreated] = useState(null);
   const [fumError, setFumError] = useState('');
   const [docs, setDocs] = useState({});
+  const [work, setWork] = useState([]);
   const [fum, setFum] = useState({ approved_products: '', safety_procedures: '', prep_instructions: '', services: [] });
   const setFumField = function (k, v) { setFum(function (c) { return Object.assign({}, c, { [k]: v }); }); };
   const req = required[category] || [];
@@ -304,7 +310,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
       if (!fum.services.length) return Promise.reject(new Error('Choose at least one fumigation service you offer.'));
       if (!fum.approved_products.trim() || !fum.safety_procedures.trim() || !fum.prep_instructions.trim()) return Promise.reject(new Error('Fill in your fumigation products, safety procedures and customer preparation instructions.'));
     }
-    return api('/providers/register', 'POST', Object.assign({}, body, { documents: docList(['permit', 'certificate']) })).then(function (r) {
+    return api('/providers/register', 'POST', Object.assign({}, body, { documents: docList(['permit', 'certificate']), portfolio: work.map(function (x) { return { file_path: x }; }) })).then(function (r) {
       setCreated(r);
       if (!fumOn) { setStep('done'); return null; }
       const fb = Object.assign({}, body, { category: 'fumigation', services: fum.services.map(function (c) { return { subcategory_code: c, base_price: 0, unit_price: 0, quote_only: true, active: true }; }), vehicles: [], routes: [],
@@ -330,6 +336,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
         {category === 'cleaning' && open.indexOf('fumigation') !== -1 && (
           <div style={{ marginTop: 10 }}><CheckCard checked={alsoFum} onChange={setAlsoFum} title="I also offer fumigation services" hint="Pest control. You will fill in a few fumigation details below, and your ID and documents are reused." /></div>
         )}
+        <div style={{ ...S.muted, marginTop: 8 }}>You can offer more than one service. Each one is checked and approved by GetHome before you get requests for it. To add a different kind of service later, use "+ Offer another service" on your dashboard.</div>
         {onCancel && <button type="button" style={{ ...S.btnGhost, marginTop: 8 }} onClick={onCancel}>Cancel</button>}
       </div>
       <div style={S.card}>
@@ -338,6 +345,11 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
         {req.concat(category === 'fumigation' ? ['business_reg', 'certificate'] : category === 'moving' ? ['insurance', 'business_reg'] : (category === 'solar' || category === 'security_systems') ? ['reference', 'business_reg', 'certificate'] : fumOn ? ['reference', 'business_reg', 'permit'] : ['reference', 'business_reg']).map(function (t) {
           return <FilePicker key={category + t} label={DOC_LABEL[t] + (req.indexOf(t) !== -1 ? ' (required)' : ' (optional)')} purpose="doc" max={3} accept="image/*,application/pdf" paths={docs[t] || []} onChange={function (p) { setDocs(function (d) { return Object.assign({}, d, { [t]: p }); }); }} />;
         })}
+      </div>
+      <div style={S.card}>
+        <h3 style={S.h3}>Photos of your work (optional)</h3>
+        <div style={S.muted}>Customers can see these when choosing a provider. Jobs you have done, installations, finished rooms. You can add or change them any time from your dashboard.</div>
+        <FilePicker label="" purpose="portfolio" max={12} paths={work} onChange={setWork} />
       </div>
       {fumOn && (
         <div style={S.card}>
@@ -675,7 +687,7 @@ function ServicesTab({ p, catalog, banks, commission, onSaved }) {
       </div>
       <h3 style={S.h3}>Services, prices, areas {p.category_id === 'moving' ? 'and vehicles' : ''}</h3>
       <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save changes"
-        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { services: b.services, areas: b.areas, vehicles: b.vehicles, routes: b.routes, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, equipment: b.equipment, safety_procedures: b.safety_procedures, approved_products: b.approved_products, prep_instructions: b.prep_instructions }).then(function () { setMsg({ text: 'Saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+        onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { services: b.services, areas: b.areas, vehicles: b.vehicles, routes: b.routes, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, equipment: b.equipment, safety_procedures: b.safety_procedures, approved_products: b.approved_products, prep_instructions: b.prep_instructions }).then(function (r) { setMsg({ text: (r && r.pending_approval && r.pending_approval.length) ? 'Saved. GetHome must approve the new service' + (r.pending_approval.length > 1 ? 's' : '') + ' (' + r.pending_approval.join(', ').replace(/_/g, ' ') + ') before you receive requests for ' + (r.pending_approval.length > 1 ? 'them' : 'it') + '.' : 'Saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
     </div>
   );
 }
@@ -707,9 +719,51 @@ function ProfileTab({ p, catalog, banks, required, commission, onSaved }) {
           );
         })}
       </div>
+      <WorkPhotos p={p} onSaved={onSaved} />
       <h3 style={S.h3}>Profile and bank account</h3>
       <ProviderForm catalog={catalog} banks={banks} category={p.category_id} initial={p} edit commission={commission} submitLabel="Save profile"
         onSubmit={function (b) { return api('/providers/' + p.id, 'PUT', { full_name: b.full_name, business_name: b.business_name, phone: b.phone, team_size: b.team_size, max_jobs_per_day: b.max_jobs_per_day, experience: b.experience, references_text: b.references_text, equipment: b.equipment, bank_name: b.bank_name, bank_code: b.bank_code, account_number: b.account_number, account_name: b.account_name }).then(function () { setMsg({ text: 'Profile saved.' }); onSaved(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }} />
+    </div>
+  );
+}
+
+// Optional photos of the provider's work. Customers see them when comparing providers.
+function WorkPhotos({ p, onSaved }) {
+  const [items, setItems] = useState(function () { return (p.portfolio || []).map(function (x) { return { file_path: x.file_path, url: x.url, caption: x.caption || '' }; }); });
+  const [fresh, setFresh] = useState([]);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  function save(next) {
+    setBusy(true); setMsg(null);
+    api('/providers/' + p.id + '/portfolio', 'PUT', { items: next.map(function (x) { return { file_path: x.file_path, caption: x.caption }; }) })
+      .then(function () { setMsg({ text: 'Saved.' }); onSaved(); }).catch(function (e) { setMsg({ err: true, text: e.message }); }).finally(function () { setBusy(false); });
+  }
+  function added(paths) {
+    const more = paths.filter(function (x) { return !items.some(function (i) { return i.file_path === x; }); }).map(function (x) { return { file_path: x, url: null, caption: '' }; });
+    const next = items.concat(more);
+    setItems(next); setFresh([]);
+    if (more.length) save(next);
+  }
+  return (
+    <div style={S.card}>
+      <h3 style={S.h3}>Photos of your work (optional)</h3>
+      <div style={S.muted}>Customers can open these when they compare providers. Add finished jobs, installations or rooms you have decorated. Up to 24 photos.</div>
+      <Msg m={msg} />
+      {items.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 8, margin: '8px 0' }}>
+          {items.map(function (x, i) {
+            return (
+              <div key={x.file_path} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 6 }}>
+                {x.url ? <img src={x.url} alt="" loading="lazy" style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8 }} /> : <div style={{ height: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', borderRadius: 8, ...S.muted }}>Saved</div>}
+                <input style={{ ...S.input, marginTop: 4, padding: '5px 8px', fontSize: '0.74rem' }} placeholder="Caption (optional)" value={x.caption} maxLength={140} onChange={function (e) { const v = e.target.value; setItems(function (cur) { return cur.map(function (y, j) { return j === i ? Object.assign({}, y, { caption: v }) : y; }); }); }} />
+                <button type="button" style={{ ...S.btnGhost, marginTop: 4, padding: '3px 8px', fontSize: '0.72rem', width: '100%' }} disabled={busy} onClick={function () { const next = items.filter(function (_, j) { return j !== i; }); setItems(next); save(next); }}>Remove</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {items.length > 0 && <button type="button" style={S.btn} disabled={busy} onClick={function () { save(items); }}>{busy ? 'Saving…' : 'Save captions'}</button>}
+      {items.length < 24 && <FilePicker label="Add photos" purpose="portfolio" max={24 - items.length} paths={fresh} onChange={added} />}
     </div>
   );
 }
