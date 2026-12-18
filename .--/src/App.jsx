@@ -2316,7 +2316,8 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
   var isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   var { fmtCurrency, fmtListingPrice, activeCountry } = useCountry();
   const currentConfig = LOCAL_FEE_CONFIGS[activeCountry.name] || LOCAL_FEE_CONFIGS['Nigeria'];
-  const [addOns, setAddOns]                       = useState({ cleaning: false, relocation: false, fumigation: false });
+  const [addOns, setAddOns]                       = useState({ cleaning: false, relocation: false, fumigation: false, interior_decor: false, security_systems: false, solar: false });
+  const [moveInOpen, setMoveInOpen]                 = useState(false);
   const [hoveredService, setHoveredService]         = useState(null);
   const [inspectionMode, setInspectionMode]         = useState('whatsapp');
   const [paymentStatus, setPaymentStatus]           = useState('idle');
@@ -2441,12 +2442,17 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
   var applyEscrowCap = function(amount) {
     return currentEscrowCap > 0 ? Math.min(amount, currentEscrowCap) : amount;
   };
+  // Shortlets can have their own escrow rate (Admin > Settings). Not set = same rate as everything else.
+  var shortletRateRaw = globalSettings?.shortlet_escrow_fee_rate != null && globalSettings?.shortlet_escrow_fee_rate !== ''
+    ? globalSettings.shortlet_escrow_fee_rate : window.__gethomeSettings?.shortlet_escrow_fee_rate;
+  var shortletRateNum = (shortletRateRaw === undefined || shortletRateRaw === null || shortletRateRaw === '') ? NaN : parseFloat(shortletRateRaw);
+  var currentShortletRate = isFinite(shortletRateNum) && shortletRateNum >= 0 ? shortletRateNum : currentEscrowRate;
   // Shortlet calculations
   const isBooked = isShortlet && !!property.is_booked;
   const nightlyCost          = isShortlet ? (Number(property.cost_per_night) || Number(property.price) || 0) : 0;
   const totalAccommodation   = nightlyCost * stayDays;
   const shortletAgencyFee    = isShortlet ? (Number(property.agency_fee) || 0) : 0;
-  const shortletEscrowFee    = isShortlet ? applyEscrowCap(Math.round(totalAccommodation * currentEscrowRate)) : 0;
+  const shortletEscrowFee    = isShortlet ? applyEscrowCap(Math.round(totalAccommodation * currentShortletRate)) : 0;
   const shortletGrandTotal   = totalAccommodation + shortletAgencyFee + shortletEscrowFee;
   // Regular rental calculations
   const rent       = Number(property.rent || (!isShortlet ? property.price : 0) || 0);
@@ -2466,7 +2472,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
         { label: 'Cost Per Night',                                                  amount: fmtNGN(nightlyCost),         color: '#0a2240' },
         { label: 'Stay Duration (' + stayDays + ' night' + (stayDays === 1 ? '' : 's') + ')', amount: fmtNGN(totalAccommodation), color: '#0a2240' },
         { label: 'Agency Fee',                                                      amount: fmtNGN(shortletAgencyFee),   color: '#e67e22' },
-        { label: 'GetHome Escrow Fee (' + (currentEscrowRate * 100).toFixed(2) + '%)', amount: fmtNGN(shortletEscrowFee),   color: '#27ae60' },
+        { label: 'GetHome Escrow Fee (' + (currentShortletRate * 100).toFixed(2) + '%)', amount: fmtNGN(shortletEscrowFee),   color: '#27ae60' },
       ]
     : [
         { label: 'Annual Rent',                amount: fmtListingPrice(rent),       color: '#0a2240' },
@@ -2841,12 +2847,24 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                 property fee breakdown / move-in total. */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: isMobile ? '11px 14px' : '13px 18px', backgroundColor: '#f0fff4', borderTop: '2px solid #86efac' }}><span style={{ fontSize: isMobile ? '0.82rem' : '0.9rem', fontWeight: '800', color: '#0a2240' }}>{isShortlet ? 'Total Stay Amount' : 'Total Move-In Amount'}</span><span style={{ fontSize: isMobile ? '0.9rem' : '1rem', fontWeight: '900', color: '#27ae60' }}>{fmtListingPrice(isShortlet ? shortletGrandTotal : grandTotal)}</span></div>
           </div>
-          <div style={{ marginBottom: '16px' }}>
-            <p style={{ margin: '0 0 12px 0', fontWeight: '700', fontSize: '0.86rem', color: '#0a2240' }}>Optional Move-In Services <span style={{ color: '#94a3b8', fontWeight: '400' }}>(book through GetHome Services)</span></p>
+          <div style={{ marginBottom: '16px', border: '1.5px solid #e2e8f0', borderRadius: '14px', overflow: 'hidden', backgroundColor: '#fff' }}>
+            {/* A drop-down, so the services take no room until the visitor wants them. */}
+            <button type="button" onClick={function(){ setMoveInOpen(function(o){ return !o; }); }} aria-expanded={moveInOpen}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: isMobile ? '13px 14px' : '14px 18px', border: 'none', backgroundColor: moveInOpen ? '#f0fff4' : '#f8fafc', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontWeight: '800', fontSize: '0.88rem', color: '#0a2240' }}>Optional Move-In Services{Object.keys(addOns).filter(function(k){ return addOns[k]; }).length ? <span style={{ marginLeft: '8px', backgroundColor: '#27ae60', color: '#fff', borderRadius: '20px', padding: '2px 8px', fontSize: '0.68rem', fontWeight: '800', verticalAlign: '1px' }}>{Object.keys(addOns).filter(function(k){ return addOns[k]; }).length} selected</span> : null}</span>
+                <span style={{ display: 'block', color: '#94a3b8', fontWeight: '400', fontSize: '0.74rem', marginTop: '2px' }}>Cleaning, moving, fumigation, decor, security and solar. Book through GetHome Services</span>
+              </span>
+              <span aria-hidden="true" style={{ flexShrink: 0, color: '#0a2240', fontSize: '1.1rem', transition: 'transform 0.2s', transform: moveInOpen ? 'rotate(180deg)' : 'none' }}>▾</span>
+            </button>
+            {moveInOpen && <div style={{ padding: isMobile ? '12px 12px 4px' : '14px 16px 6px', borderTop: '1px solid #e2e8f0' }}>
             {[
               { key: 'cleaning',   label: 'Professional Deep Cleaning', sub: 'Full post-construction or pre-move-in scrub' },
               { key: 'relocation', label: 'Relocation and Haulage',     sub: 'Packing crew, moving truck and safe transport' },
-              { key: 'fumigation', label: 'Fumigation and Pest Control', sub: 'Qualified, permitted fumigators for the property' }
+              { key: 'fumigation', label: 'Fumigation and Pest Control', sub: 'Qualified, permitted fumigators for the property' },
+              { key: 'interior_decor',   label: 'Interior Decor',         sub: 'Design, finishing and styling. Decorators send a quotation' },
+              { key: 'security_systems', label: 'Security Systems',       sub: 'CCTV, alarms, electric fences and access control. Installers send a quotation' },
+              { key: 'solar',            label: 'Solar and Inverter Installation', sub: 'Solar panels, inverters and batteries. Installers send a quotation' }
             ].map(function(a) {
               var isChecked = addOns[a.key];
               var isHovered = hoveredService === a.key;
@@ -2879,6 +2897,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                 </div>
               );
             })}
+            </div>}
           </div>
           {isOwnListing ? (
             <div style={{ backgroundColor: '#f8fafc', borderRadius: '14px', padding: isMobile ? '14px' : '18px', marginBottom: '16px', textAlign: 'center' }}>
@@ -4013,7 +4032,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     var commissionRequired = (globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) &&
-      (user?.agent_type === 'agency');
+      (user?.agent_type === 'agency') && form.purpose !== 'shortlet';   // the 2.5% commission does not apply to shortlets
     if (commissionRequired && !commissionAgreed) {
       alert('Please read and agree to the commission policy before publishing.');
       return;
@@ -4038,7 +4057,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
       return;
     }
     var commissionRequired = (globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) &&
-      (user?.agent_type === 'agency');
+      (user?.agent_type === 'agency') && form.purpose !== 'shortlet';   // the 2.5% commission does not apply to shortlets
     let responseData = null;
     try {
       // Safe JSON helper — prevents "Unexpected token '<'" when server returns HTML
@@ -5205,7 +5224,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                 })}
               </div>
             )}
-            {form.agency_fee && (globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) ? (
+            {form.agency_fee && form.purpose !== 'shortlet' && (globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) ? (
               <div style={{ backgroundColor: '#f0fff4', border: '1px solid #86efac', borderRadius: '10px', padding: '12px 16px', marginTop: '8px' }}>
                 <p style={{ margin: '0 0 4px 0', fontWeight: '700', color: '#166534', fontSize: '0.82rem' }}>GetHome Commission (2.5% of agency fee)</p>
                 <p style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#166534', fontSize: '0.9rem' }}>{fmtNGN(Math.round(parseFloat(form.agency_fee) * COMMISSION_RATE))}</p>
@@ -5388,7 +5407,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                   : null
               )}
               {(globalSettings.agency_commission_enabled === 'true' || globalSettings.agency_commission_enabled === true) &&
-               (user?.agent_type === 'agency') && (
+               (user?.agent_type === 'agency') && form.purpose !== 'shortlet' && (
                 <div style={{ backgroundColor: '#fff7ed', borderRadius: '12px', padding: '14px 16px', marginBottom: '14px', border: '1.5px solid #fed7aa' }}>
                   <p style={{ margin: '0 0 10px 0', fontWeight: '800', color: '#c2410c', fontSize: '0.84rem' }}>
                     ⚠ Commission Agreement Required
@@ -5792,6 +5811,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   const [ghaCommissionRate, setGhaCommissionRate]       = useState('5');
   const [saCommissionRate, setSaCommissionRate]         = useState('5');
   const [escrowFeeRate, setEscrowFeeRate]               = useState('0.0075');
+  const [shortletEscrowPct, setShortletEscrowPct]         = useState('');   // percent, e.g. 3 = 3%; blank = same as the general rate
   const [unlimitedPlanPrice, setUnlimitedPlanPrice]     = useState('100000');
   const [premiumPlanPrice, setPremiumPlanPrice]         = useState('8500');
   const [agencyPlanPrice, setAgencyPlanPrice]           = useState('35000');
@@ -5888,6 +5908,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         if (data.verification_fee_gha !== undefined) setVerifFeeGha(String(data.verification_fee_gha));
         if (data.verification_fee_sa !== undefined) setVerifFeeSa(String(data.verification_fee_sa));
         if (data.escrow_fee_rate) setEscrowFeeRate(data.escrow_fee_rate);
+        if (data.shortlet_escrow_fee_rate !== undefined && data.shortlet_escrow_fee_rate !== null && data.shortlet_escrow_fee_rate !== '') setShortletEscrowPct(String(Math.round(parseFloat(data.shortlet_escrow_fee_rate) * 100000) / 1000));
       }
     } catch(e) { console.error('Settings fetch error:', e.message); }
   };
@@ -11194,6 +11215,41 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                     </button>
                   </div>
                 )}
+
+                {/* Shortlet escrow fee — any admin; applies to shortlet listings only */}
+                <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
+                  <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>Shortlet Escrow Fee</h3>
+                  <p style={{ margin: '0 0 14px 0', color: '#64748b', fontSize: '0.78rem' }}>
+                    {shortletEscrowPct === '' ? 'Not set: shortlets use the general escrow rate (' + (parseFloat(escrowFeeRate || 0.0075) * 100).toFixed(2) + '%).' : 'Shortlet bookings are charged ' + parseFloat(shortletEscrowPct || 0) + '% of the stay cost. Other listings are not affected.'}
+                  </p>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>Escrow fee for shortlets (%), leave empty to use the general rate</label>
+                  <input type='number' min='0' max='10' step='0.05' placeholder={'e.g. 3 for 3%'} value={shortletEscrowPct}
+                    onChange={function(e) { setShortletEscrowPct(e.target.value); }}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.84rem', boxSizing: 'border-box', marginBottom: '8px' }} />
+                  {shortletEscrowPct !== '' && <p style={{ margin: '0 0 12px 0', fontSize: '0.72rem', color: '#94a3b8' }}>Example: a ₦100,000 stay → escrow fee ₦{Math.round(100000 * parseFloat(shortletEscrowPct || 0) / 100).toLocaleString()}</p>}
+                  <button onClick={async function() {
+                    var blank = String(shortletEscrowPct).trim() === '';
+                    var pct = parseFloat(shortletEscrowPct);
+                    if (!blank && (isNaN(pct) || pct < 0 || pct > 10)) { alert('Enter a percentage between 0 and 10, or leave it empty to use the general rate'); return; }
+                    try {
+                      var token = localStorage.getItem('gh_token');
+                      var value = blank ? '' : String(Math.round(pct * 1000) / 100000);   // 3% -> 0.03
+                      var res = await fetch(API_URL + '/api/admin/settings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                        body: JSON.stringify({ setting_key: 'shortlet_escrow_fee_rate', setting_value: value }),
+                      });
+                      var data = await res.json();
+                      if (!res.ok) throw new Error(data.error || 'Failed');
+                      setSettingsMsg(blank ? 'Shortlets now use the general escrow rate' : 'Shortlet escrow fee set to ' + pct + '%');
+                      window.__gethomeSettings = Object.assign(window.__gethomeSettings || {}, { shortlet_escrow_fee_rate: value });
+                      window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
+                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                    } catch(err) { setSettingsMsg('Error: ' + err.message); }
+                  }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
+                    Save Shortlet Escrow Fee
+                  </button>
+                </div>
 
                 {/* Admin Management — visible only to the super admin */}
                 {isSuperAdmin && (
