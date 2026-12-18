@@ -2109,6 +2109,9 @@ function PropertyCard({ house, onSelect }) {
             <span style={{ color: '#fff', fontSize: '0.64rem', fontWeight: '800', letterSpacing: '0.04em' }}>VERIFIED</span>
           </div>
         )}
+        {!house.is_sold && house.is_booked && (house.purpose || '').toLowerCase().trim() === 'shortlet' && (
+          <div style={{ position: 'absolute', bottom: '7px', left: '7px', backgroundColor: '#f59e0b', color: '#fff', padding: '3px 10px', borderRadius: '20px', fontSize: '0.60rem', fontWeight: 800, letterSpacing: '0.5px' }}>BOOKED</div>
+        )}
         {house.is_sold && (
           <div style={{ position: 'absolute', bottom: '7px', left: '7px', backgroundColor: '#ef4444', color: '#fff', padding: '3px 10px', borderRadius: '20px', fontSize: '0.60rem', fontWeight: 800, letterSpacing: '0.5px' }}>SOLD</div>
         )}
@@ -2439,6 +2442,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
     return currentEscrowCap > 0 ? Math.min(amount, currentEscrowCap) : amount;
   };
   // Shortlet calculations
+  const isBooked = isShortlet && !!property.is_booked;
   const nightlyCost          = isShortlet ? (Number(property.cost_per_night) || Number(property.price) || 0) : 0;
   const totalAccommodation   = nightlyCost * stayDays;
   const shortletAgencyFee    = isShortlet ? (Number(property.agency_fee) || 0) : 0;
@@ -2598,6 +2602,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
     }
   };
   const handleEscrowPayment = async function() {
+    if (isBooked) { alert('This shortlet is currently booked.'); return; }
     if (!user) { setAuthWall('escrow'); return; }
     setDepositSubmitting(true);
     try {
@@ -2963,6 +2968,11 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
             </div>
           ) : (
             <div style={{ marginBottom: '10px' }}>
+              {isBooked && (
+                <div style={{ backgroundColor: '#fffbeb', border: '1.5px solid #fde68a', color: '#92400e', borderRadius: '12px', padding: '12px 14px', marginBottom: '10px', fontSize: '0.84rem', fontWeight: '700' }}>
+                  This shortlet is currently booked. Payment is not available until the agent opens it again.
+                </div>
+              )}
               {[
                 { key: 'flutterwave', recommended: true,
                   title: 'Pay with Flutterwave', sub: 'Card, bank transfer, USSD & more' },
@@ -2988,12 +2998,15 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
               })}
               <button
                 onClick={function() {
+                  if (isBooked) return;
                   if (paymentMethod === 'flutterwave') handleEscrowPayment();
                   else if (paymentMethod === 'bank') setShowBankDetails(true);
                 }}
-                disabled={paymentMethod === null || depositSubmitting}
-                style={{ width: '100%', padding: '14px', marginTop: '4px', border: 'none', borderRadius: '12px', backgroundColor: (paymentMethod === null || depositSubmitting) ? '#94a3b8' : '#22c55e', color: '#fff', fontWeight: '700', fontSize: '0.95rem', cursor: (paymentMethod === null || depositSubmitting) ? 'not-allowed' : 'pointer', fontFamily: "'Inter', sans-serif" }}>
-                {depositSubmitting
+                disabled={isBooked || paymentMethod === null || depositSubmitting}
+                style={{ width: '100%', padding: '14px', marginTop: '4px', border: 'none', borderRadius: '12px', backgroundColor: (isBooked || paymentMethod === null || depositSubmitting) ? '#94a3b8' : '#22c55e', color: '#fff', fontWeight: '700', fontSize: '0.95rem', cursor: (paymentMethod === null || depositSubmitting) ? 'not-allowed' : 'pointer', fontFamily: "'Inter', sans-serif" }}>
+                {isBooked
+                  ? 'Booked - not available'
+                  : depositSubmitting
                   ? 'Preparing payment…'
                   : paymentMethod === null
                     ? 'Select a payment method'
@@ -4170,6 +4183,24 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
     } catch (err) { setErrorMsg('Mark sold failed: ' + err.message); }
     finally { setMarkingSoldId(null); }
   };
+  const [togglingBookedId, setTogglingBookedId] = useState(null);
+  const handleToggleBooked = async (property) => {
+    const booking = !property.is_booked;
+    setTogglingBookedId(property.id);
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const res = await fetch(API_URL + '/api/properties/' + property.id + (booking ? '/mark-booked' : '/unmark-booked'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (sess?.session?.access_token || '') },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update this listing');
+      setSuccessMsg('"' + property.title + '" ' + (booking ? 'marked as booked. Customers will see Booked and cannot pay.' : 'is open again. Customers can book it.'));
+      onListingUpdated && onListingUpdated({ ...property, is_booked: booking, booked_at: booking ? new Date().toISOString() : null });
+    } catch (err) { setErrorMsg((booking ? 'Mark booked' : 'Remove booked') + ' failed: ' + err.message); }
+    finally { setTogglingBookedId(null); }
+  };
   const handleToggleFeatured = async (propertyId, currentStatus) => {
     try {
       const { error } = await supabase
@@ -4279,6 +4310,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                   <p style={{ margin: '2px 0 4px 0', color: '#94a3b8', fontSize: '0.74rem' }}>{p.location} &bull; {fmtListingPrice(p.price)}</p>
                   <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                     {p.is_sold && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>SOLD</span>}
+                    {!p.is_sold && p.is_booked && <span style={{ fontSize: '0.62rem', backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', padding: '2px 7px', borderRadius: '10px', fontWeight: '800' }}>BOOKED</span>}
                     {p.is_featured && <span style={{ fontSize: '0.62rem', backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 7px', borderRadius: '10px', fontWeight: '700' }}>FEATURED</span>}
                     {p.video_url && <span style={{ fontSize: '0.62rem', backgroundColor: '#eff6ff', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>VIDEO</span>}
                     {isBeingEdited && <span style={{ fontSize: '0.62rem', backgroundColor: '#dbeafe', color: '#1e40af', padding: '2px 7px', borderRadius: '6px', fontWeight: '700' }}>EDITING NOW</span>}
@@ -4292,6 +4324,15 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
                   >
                     {isBeingEdited ? 'Editing...' : 'Edit'}
                   </button>}
+                  {!p.is_sold && (p.purpose || '').toLowerCase().trim() === 'shortlet' && (
+                    <button
+                      onClick={function(){ handleToggleBooked(p); }}
+                      disabled={isBeingDeleted || togglingBookedId === p.id}
+                      style={{ padding: '7px 14px', backgroundColor: p.is_booked ? '#fffbeb' : '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    >
+                      {togglingBookedId === p.id ? 'Saving...' : (p.is_booked ? 'Remove Booked' : 'Mark Booked')}
+                    </button>
+                  )}
                   {!p.is_sold && (
                     <button
                       onClick={function(){ handleMarkSold(p); }}
