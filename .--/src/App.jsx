@@ -17239,6 +17239,8 @@ function AppContent() {
       var tabFromQuery = params.get('tab');
       var tabFromPath = window.location.pathname.replace('/', '').replace(/\//g, '');
       var tab = tabFromQuery || tabFromPath || 'rent';
+      // Outreach emails to service businesses link here: open Services with the provider sign-up form.
+      if (params.get('join') === 'provider') { try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} tab = 'services'; }
       return validTabs.includes(tab) ? tab : 'rent';
     } catch(e) { return 'rent'; }
   })();
