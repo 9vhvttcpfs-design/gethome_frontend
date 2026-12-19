@@ -12342,7 +12342,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
         )}
 
         {/* ── OVERVIEW ── */}
-        {ghaTab === 'growth' && <GrowthCRM token={token} />}
+        {ghaTab === 'growth' && <GrowthCRM token={token} role="GHA" />}
 
         {ghaTab === 'overview' && (
           <div>
@@ -12384,7 +12384,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                         {(si.target_met
                           ? 'Target met! '
                           : tgt > 0 ? (tgt - subs) + ' more onboarded agent' + (tgt - subs === 1 ? '' : 's') + ' to reach your ' + (si.is_first_month ? 'first-month' : 'monthly') + ' target of ' + tgt + '. ' : '')
-                          + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each onboarded agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission. A onboarded agent has registered, is linked to you and has been approved by GetHome.'
+                          + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each onboarded agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission.'
                           + (si.is_first_month && !si.target_met ? ' Reaching the first-month target is required to stay in the programme.' : '')}
                       </p>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', margin: '12px 0 0 0' }}>
@@ -13808,6 +13808,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
   const [showWaBanner, setShowWaBanner]             = useState(!staffUser.whatsapp_number || !staffUser.whatsapp_number.trim());
   const [pendingAgents, setPendingAgents]           = useState([]);
   const [ghaInspectionAgents, setGhaInspectionAgents] = useState([]);
+  const [saRefreshing, setSaRefreshing] = useState(false);
   const [approvedAgents, setApprovedAgents]         = useState([]);
   const [saGhas, setSaGhas]                         = useState([]);
   const [selectedGhaForAgent, setSelectedGhaForAgent] = useState({});
@@ -13974,6 +13975,20 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         if (data.commission_rate) window.__saCommissionRate = data.commission_rate;
       }
     } catch(e) { console.error('SA overview error:', e.message); }
+  };
+
+  // Refresh button: reload everything on the SA dashboard, with visible feedback.
+  const refreshSA = async function() {
+    if (saRefreshing) return;
+    setSaRefreshing(true);
+    try {
+      await Promise.all([
+        fetchSAOverview(), fetchSAEarningsOverview(), fetchSubscriptions(true), fetchGhas(), fetchAgents(),
+        fetchDeposits(), fetchNotifications(), fetchPendingAgents(),
+        saTab === 'inspections' ? fetchInspections() : Promise.resolve(),
+      ]);
+    } catch (e) { console.error('SA refresh error:', e.message); }
+    finally { setSaRefreshing(false); }
   };
 
   async function fetchDeposits() {
@@ -14476,7 +14491,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
           </div>
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <button onClick={function(){ fetchGhas(); fetchAgents(); fetchDeposits(); fetchNotifications(); fetchSAOverview(); if (saTab === 'inspections') fetchInspections(); }} style={{ padding: '7px 14px', border: '1.5px solid rgba(255,255,255,0.2)', borderRadius: '8px', backgroundColor: 'transparent', color: 'rgba(255,255,255,0.8)', fontWeight: '600', fontSize: '0.78rem', cursor: 'pointer' }}>Refresh</button>
+          <button onClick={refreshSA} disabled={saRefreshing} style={{ padding: '7px 14px', border: '1.5px solid rgba(255,255,255,0.2)', borderRadius: '8px', backgroundColor: 'transparent', color: 'rgba(255,255,255,0.8)', fontWeight: '600', fontSize: '0.78rem', cursor: 'pointer' }}>Refresh</button>
 
           <div ref={notifBellRef} style={{ position: 'relative', display: 'inline-block' }}>
             <button
@@ -14687,9 +14702,9 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', margin: '0 0 20px 0' }}>
               <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Overview</h2>
-              <button onClick={function() { fetchSAOverview(); }}
-                style={{ backgroundColor: 'transparent', border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '5px 10px', fontSize: '0.72rem', color: '#64748b', cursor: 'pointer' }}>
-                🔄 Refresh
+              <button onClick={refreshSA} disabled={saRefreshing}
+                style={{ backgroundColor: 'transparent', border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '5px 10px', fontSize: '0.72rem', color: '#64748b', cursor: saRefreshing ? 'default' : 'pointer', opacity: saRefreshing ? 0.6 : 1 }}>
+                {saRefreshing ? '⏳ Refreshing…' : '🔄 Refresh'}
               </button>
             </div>
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '16px 18px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>

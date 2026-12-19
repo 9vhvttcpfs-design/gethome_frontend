@@ -146,7 +146,8 @@ function Draft({ draft, onClose, onMarkSent }) {
   );
 }
 
-function Recruits({ token }) {
+function Recruits({ token, role }) {
+  const isSA = role === 'SA';
   const api = useApi(token);
   const [items, setItems] = useState([]);
   const [msg, setMsg] = useState('');
@@ -155,7 +156,7 @@ function Recruits({ token }) {
   const [syncedAt, setSyncedAt] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
   const [drafts, setDrafts] = useState({});
-  const [form, setForm] = useState({ name: '', phone: '', email: '', type: 'agent', state: '', city: '', consent_basis: 'public_business_listing' });
+  const [form, setForm] = useState({ name: '', phone: '', email: '', type: isSA ? 'gha' : 'agent', state: '', city: '', consent_basis: 'public_business_listing' });
 
   const load = useCallback(function () {
     setLoading(true);
@@ -201,7 +202,7 @@ function Recruits({ token }) {
           <option value="">All stages</option>
           {['new', 'contacted', 'interested', 'applied', 'approved', 'subscribed', 'lost'].map(function (s) { return <option key={s} value={s}>{s}</option>; })}
         </select>
-        <button style={btn} onClick={function () { setShowAdd(!showAdd); }}>{showAdd ? 'Cancel' : 'Add prospect'}</button>
+        <button style={btn} onClick={function () { setShowAdd(!showAdd); }}>{showAdd ? 'Cancel' : (isSA ? 'Add GHA prospect' : 'Add prospect')}</button>
         <button style={btnSec} onClick={load}>Refresh</button>
         {syncedAt && <span style={{ fontSize: '0.74rem', color: '#64748b' }}>Stages synced from real accounts at {new Date(syncedAt).toLocaleTimeString()}</span>}
       </div>
@@ -211,7 +212,7 @@ function Recruits({ token }) {
             <input style={input} placeholder="Name" value={form.name} onChange={function (e) { setForm(Object.assign({}, form, { name: e.target.value })); }} />
             <input style={input} placeholder="Phone (080...)" value={form.phone} onChange={function (e) { setForm(Object.assign({}, form, { phone: e.target.value })); }} />
             <input style={input} placeholder="Email" value={form.email} onChange={function (e) { setForm(Object.assign({}, form, { email: e.target.value })); }} />
-            <select style={input} value={form.type} onChange={function (e) { setForm(Object.assign({}, form, { type: e.target.value })); }}><option value="agent">Agent</option><option value="agency">Agency</option></select>
+            {!isSA && <select style={input} value={form.type} onChange={function (e) { setForm(Object.assign({}, form, { type: e.target.value })); }}><option value="agent">Agent</option><option value="agency">Agency</option></select>}
             <input style={input} placeholder="State" value={form.state} onChange={function (e) { setForm(Object.assign({}, form, { state: e.target.value })); }} />
             <input style={input} placeholder="City" value={form.city} onChange={function (e) { setForm(Object.assign({}, form, { city: e.target.value })); }} />
             <select style={input} value={form.consent_basis} onChange={function (e) { setForm(Object.assign({}, form, { consent_basis: e.target.value })); }}>
@@ -219,12 +220,12 @@ function Recruits({ token }) {
             </select>
           </div>
           <div style={{ fontSize: '0.74rem', color: '#64748b', margin: '8px 0' }}>Only add people you may lawfully contact. Phone or email is required.</div>
-          <button style={btn} onClick={add}>Save prospect</button>
+          <button style={btn} onClick={add}>{isSA ? 'Save GHA prospect' : 'Save prospect'}</button>
         </div>
       )}
       {msg && <div style={{ color: '#b91c1c', fontSize: '0.82rem', marginBottom: 8 }}>{msg}</div>}
       {loading && <div style={{ color: '#64748b' }}>Loading...</div>}
-      {!loading && !items.length && <div style={Object.assign({}, card, { color: '#64748b' })}>No prospects yet. Add the agents and agencies you want to recruit.</div>}
+      {!loading && !items.length && <div style={Object.assign({}, card, { color: '#64748b' })}>{isSA ? 'No GHA prospects yet. Add the people you want to recruit as GHAs.' : 'No prospects yet. Add the agents and agencies you want to recruit.'}</div>}
       {items.map(function (p) {
         const d = drafts[p.id];
         const auto = p.stage === 'approved' || p.stage === 'subscribed';
@@ -272,12 +273,12 @@ export default function GrowthCRM({ token, role }) {
   return (
     <div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        {[['leads', 'Customer leads'], ['recruits', 'Agent recruitment']].map(function (t) {
+        {[['leads', 'Customer leads'], ['recruits', role === 'SA' ? 'GHA recruitment' : 'Agent recruitment']].map(function (t) {
           const active = view === t[0];
           return <button key={t[0]} onClick={function () { setView(t[0]); }} style={{ padding: '8px 16px', borderRadius: 10, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem', backgroundColor: active ? '#0a2240' : '#f1f5f9', color: active ? '#fff' : '#334155' }}>{t[1]}</button>;
         })}
       </div>
-      {view === 'leads' ? <Leads token={token} role={role} /> : <Recruits token={token} />}
+      {view === 'leads' ? <Leads token={token} role={role} /> : <Recruits token={token} role={role} />}
     </div>
   );
 }
