@@ -5820,7 +5820,9 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   // Flat GHA-accompany inspection fee + GHA salary settings (strings, as stored in app_settings)
   const [ghaAccompanyFee, setGhaAccompanyFee]           = useState('');
   const [ghaSalary, setGhaSalary]                       = useState('');
-  const [ghaMonthlyTarget, setGhaMonthlyTarget]         = useState('25');
+  const [ghaMonthlyTarget, setGhaMonthlyTarget]         = useState('30');
+  const [ghaFirstTarget, setGhaFirstTarget]               = useState('15');
+  const [ghaBonus, setGhaBonus]                         = useState('500');
   const [ghaPpa, setGhaPpa]                             = useState('');
   const [saMonthlyTarget, setSaMonthlyTarget]           = useState('');
   // Listing verifications (admin review queue + immediate payouts)
@@ -5904,6 +5906,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         if (data.gha_salary !== undefined) setGhaSalary(String(data.gha_salary));
         if (data.gha_monthly_target !== undefined) setGhaMonthlyTarget(String(data.gha_monthly_target));
         if (data.gha_ppa !== undefined) setGhaPpa(String(data.gha_ppa));
+        if (data.gha_first_month_target !== undefined) setGhaFirstTarget(String(data.gha_first_month_target));
+        if (data.gha_recruit_bonus !== undefined) setGhaBonus(String(data.gha_recruit_bonus));
         if (data.sa_monthly_target !== undefined) setSaMonthlyTarget(String(data.sa_monthly_target));
         if (data.verification_fee_gha !== undefined) setVerifFeeGha(String(data.verification_fee_gha));
         if (data.verification_fee_sa !== undefined) setVerifFeeSa(String(data.verification_fee_sa));
@@ -9253,7 +9257,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                 <p style={{ margin: '0 0 6px 0', fontSize: '0.72rem', fontWeight: '700', color: '#7e22ce', textTransform: 'uppercase' }}>Salary</p>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                                   <p style={{ margin: 0, fontSize: '0.76rem', color: '#374151' }}>
-                                    {gha.subscribing_agents || 0} / {gha.monthly_target || 0} subscribing agents
+                                    {gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)} / {gha.monthly_target || 0} qualified agents{gha.is_first_month ? ' (first month)' : ''}
                                   </p>
                                   <p style={{ margin: 0, fontSize: '0.76rem', fontWeight: '700', color: gha.target_met ? '#27ae60' : '#f59e0b' }}>
                                     {gha.target_met ? 'Target met' : 'Below target'}
@@ -9261,8 +9265,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                 </div>
                                 <p style={{ margin: '0 0 4px 0', fontSize: '0.70rem', color: '#64748b' }}>
                                   {gha.target_met
-                                    ? 'Full salary: ₦' + parseFloat(gha.full_salary || 0).toLocaleString()
-                                    : (gha.subscribing_agents || 0) + ' × ₦' + parseFloat(gha.ppa || 0).toLocaleString() + ' = ₦' + parseFloat(gha.salary_earned || 0).toLocaleString()}
+                                    ? 'Basic ₦' + parseFloat(gha.basic_salary != null ? gha.basic_salary : gha.full_salary || 0).toLocaleString() + ' + bonus ₦' + parseFloat(gha.recruit_bonus || 0).toLocaleString() + ' = ₦' + parseFloat(gha.salary_earned || 0).toLocaleString()
+                                    : 'Basic ₦' + parseFloat(gha.basic_salary != null ? gha.basic_salary : gha.full_salary || 0).toLocaleString() + ' + bonus ₦' + parseFloat(gha.recruit_bonus || 0).toLocaleString() + ' = ₦' + parseFloat(gha.salary_earned || 0).toLocaleString() + ' (below target)'}
                                 </p>
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                   <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
@@ -9319,7 +9323,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                   <button disabled={!gha.has_bank_details}
                                     onClick={async function() {
                                       if (!gha.has_bank_details) { alert('No bank details on file for this GHA'); return; }
-                                      if (!window.confirm('Pay salary ₦' + parseFloat(gha.salary_due).toLocaleString() + ' to ' + gha.full_name + '? (' + (gha.subscribing_agents || 0) + '/' + (gha.monthly_target || 0) + ' subscribing agents)')) return;
+                                      if (!window.confirm('Pay salary ₦' + parseFloat(gha.salary_due).toLocaleString() + ' to ' + gha.full_name + '? (' + (gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)) + '/' + (gha.monthly_target || 0) + ' qualified agents)')) return;
                                       try {
                                         var token = localStorage.getItem('gh_token');
                                         var res = await fetch(API_URL + '/api/admin/mark-staff-paid', {
@@ -11063,15 +11067,15 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 {/* GHA Accompany Fee + Salary — super admin only */}
                 {isSuperAdmin && (
                   <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
-                    <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>GHA Inspection Fee &amp; Salary</h3>
+                    <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>GHA Pay &amp; Targets</h3>
                     <p style={{ margin: '0 0 16px 0', color: '#64748b', fontSize: '0.78rem' }}>
-                      One flat fee is added to the customer's inspection total when they ask a GHA to accompany them, and the GHA earns it per confirmed accompanied inspection. Salary is paid in full when a GHA reaches the monthly target of subscribing agents; otherwise they are paid subscribing agents × pay per agent.
-                    </p>
+                      Every GHA earns a basic monthly salary, a bonus for each qualified agent (registered, linked to the GHA and approved by GetHome), a commission on their agents' subscriptions (set in the commission rate card above) and a flat fee per confirmed accompanied inspection. The verification fee is set in the next card. A GHA's first month uses the lower first-month target; after that the standard monthly target applies. Changes apply to the current and future months.</p>
                     {[
-                      { label: 'GHA accompany fee (per inspection)', val: ghaAccompanyFee, set: setGhaAccompanyFee, money: true },
-                      { label: 'GHA monthly salary (full)', val: ghaSalary, set: setGhaSalary, money: true },
-                      { label: 'Monthly target (subscribing agents)', val: ghaMonthlyTarget, set: setGhaMonthlyTarget, money: false },
-                      { label: 'Pay per agent (PPA) when target is missed', val: ghaPpa, set: setGhaPpa, money: true },
+                      { label: 'Basic monthly salary', val: ghaSalary, set: setGhaSalary, money: true },
+                      { label: 'Bonus per qualified agent', val: ghaBonus, set: setGhaBonus, money: true },
+                      { label: 'First-month target (qualified agents)', val: ghaFirstTarget, set: setGhaFirstTarget, money: false },
+                      { label: 'Standard monthly target (qualified agents)', val: ghaMonthlyTarget, set: setGhaMonthlyTarget, money: false },
+                      { label: 'Inspection assistance fee (per completed inspection)', val: ghaAccompanyFee, set: setGhaAccompanyFee, money: true },
                     ].map(function(f) {
                       return (
                         <div key={f.label} style={{ marginBottom: '10px' }}>
@@ -11089,7 +11093,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         var token = localStorage.getItem('gh_token');
                         var pairs = [
                           ['gha_accompany_fee', ghaAccompanyFee], ['gha_salary', ghaSalary],
-                          ['gha_monthly_target', ghaMonthlyTarget], ['gha_ppa', ghaPpa],
+                          ['gha_monthly_target', ghaMonthlyTarget], ['gha_first_month_target', ghaFirstTarget], ['gha_recruit_bonus', ghaBonus],
                         ];
                         for (var i = 0; i < pairs.length; i++) {
                           var n = parseFloat(pairs[i][1]);
@@ -11101,17 +11105,16 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           });
                           if (!res.ok) throw new Error('Failed to save ' + pairs[i][0]);
                         }
-                        setSettingsMsg('GHA fee and salary settings updated successfully');
+                        setSettingsMsg('GHA pay and targets updated successfully');
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
                         setTimeout(function() { setSettingsMsg(''); }, 3000);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', marginTop: '6px', padding: '11px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.86rem' }}>
-                      Save GHA Fee &amp; Salary
+                      Save GHA Pay &amp; Targets
                     </button>
                     <div style={{ marginTop: '10px', padding: '10px 14px', backgroundColor: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
                       <p style={{ margin: 0, fontSize: '0.74rem', color: '#1e40af' }}>
-                        ℹ Example: target {parseInt(ghaMonthlyTarget) || 0}, PPA ₦{(parseFloat(ghaPpa) || 0).toLocaleString()} — a GHA with 10 subscribing agents earns ₦{(10 * (parseFloat(ghaPpa) || 0)).toLocaleString()} salary (plus commission). Meeting the target earns the full ₦{(parseFloat(ghaSalary) || 0).toLocaleString()}. Changes apply to the current month's calculation.
-                      </p>
+                        ℹ Example: a GHA with {parseInt(ghaMonthlyTarget) || 0} qualified agents earns ₦{(parseFloat(ghaSalary) || 0).toLocaleString()} basic salary + ₦{((parseInt(ghaMonthlyTarget) || 0) * (parseFloat(ghaBonus) || 0)).toLocaleString()} bonus, plus commission. First-month target: {parseInt(ghaFirstTarget) || 0}. A GHA who misses it is not closed automatically; you decide in the GHA list.</p>
                     </div>
                   </div>
                 )}
@@ -12348,13 +12351,13 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                 {ghaSalaryInfo && (function() {
                   var si = ghaSalaryInfo;
                   var tgt = parseInt(si.monthly_target) || 0;
-                  var subs = si.subscribing_agents || 0;
+                  var subs = si.qualified_agents != null ? si.qualified_agents : (si.subscribing_agents || 0);
                   var pct = tgt > 0 ? Math.min(100, Math.round((subs / tgt) * 100)) : 0;
                   return (
                     <div style={{ ...cardSt, padding: '18px 20px', marginBottom: '20px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                         <div>
-                          <p style={{ margin: '0 0 4px 0', fontSize: '0.72rem', color: '#64748b', fontWeight: '700', letterSpacing: '0.06em', fontFamily: "'Inter', sans-serif" }}>MONTHLY TARGET — SUBSCRIBING AGENTS</p>
+                          <p style={{ margin: '0 0 4px 0', fontSize: '0.72rem', color: '#64748b', fontWeight: '700', letterSpacing: '0.06em', fontFamily: "'Inter', sans-serif" }}>{si.is_first_month ? 'FIRST-MONTH TARGET' : 'MONTHLY TARGET'} — QUALIFIED AGENTS</p>
                           <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: '900', color: '#0a2240', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{subs} <span style={{ fontSize: '1rem', color: '#64748b', fontWeight: '700' }}>/ {tgt}</span></p>
                         </div>
                         <div style={{ textAlign: 'right' }}>
@@ -12366,11 +12369,11 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                         <div style={{ width: pct + '%', height: '100%', backgroundColor: si.target_met ? '#27ae60' : '#f59e0b' }} />
                       </div>
                       <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', fontFamily: "'Inter', sans-serif" }}>
-                        {si.target_met
-                          ? 'Target met! You earn your full salary of ₦' + (si.full_salary || 0).toLocaleString() + ' plus your commission.'
-                          : tgt > 0
-                            ? (tgt - subs) + ' more subscribing agent' + (tgt - subs === 1 ? '' : 's') + ' to reach your target and earn the full ₦' + (si.full_salary || 0).toLocaleString() + ' salary. Until then you earn ₦' + (si.ppa || 0).toLocaleString() + ' per subscribing agent.'
-                            : 'No monthly target has been set yet.'}
+                        {(si.target_met
+                          ? 'Target met! '
+                          : tgt > 0 ? (tgt - subs) + ' more qualified agent' + (tgt - subs === 1 ? '' : 's') + ' to reach your ' + (si.is_first_month ? 'first-month' : 'monthly') + ' target of ' + tgt + '. ' : '')
+                          + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each qualified agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission. A qualified agent has registered, is linked to you and has been approved by GetHome.'
+                          + (si.is_first_month && !si.target_met ? ' Reaching the first-month target is required to stay in the programme.' : '')}
                       </p>
                       {si.salary_paid > 0 && (
                         <p style={{ margin: '6px 0 0 0', fontSize: '0.74rem', color: '#166534', fontWeight: '600' }}>Salary paid so far this month: ₦{si.salary_paid.toLocaleString()}</p>
