@@ -2247,15 +2247,21 @@ function VerificationEarnings() {
   var money = function(n) { return '₦' + (Number(n) || 0).toLocaleString(); };
   var statusColor = { pending: '#92400e', confirmed: '#166534', rejected: '#b91c1c' };
   var isClearable = function(v) { return v.status === 'rejected' || (v.status === 'confirmed' && v.payment_status === 'paid'); };
-  var visibleVerifs = (info.verifications || []).filter(function(v) { return dismissed.indexOf(v.id) === -1; });
+  // This month's verifications, plus anything still pending or confirmed but not yet paid (the fee is still owed).
+  var thisMonth = new Date().toISOString().slice(0, 7);
+  var monthVerifs = (info.verifications || []).filter(function(v) {
+    return v.status === 'pending' || (v.status === 'confirmed' && v.payment_status !== 'paid') || String(v.reviewed_at || v.created_at || '').slice(0, 7) === thisMonth;
+  });
+  if (monthVerifs.length === 0) return null;
+  var visibleVerifs = monthVerifs.filter(function(v) { return dismissed.indexOf(v.id) === -1; });
   var clearableIds = visibleVerifs.filter(isClearable).map(function(v) { return v.id; });
   return (
     <div style={{ backgroundColor: '#fff', borderRadius: '16px', border: '1px solid #e8edf5', padding: '18px 20px', marginBottom: '20px', boxShadow: '0 2px 12px rgba(10,34,64,0.06)' }}>
       <p style={{ margin: '0 0 10px 0', fontSize: '0.72rem', color: '#64748b', fontWeight: '700', letterSpacing: '0.06em' }}>LISTING VERIFICATION EARNINGS</p>
       <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginBottom: '10px' }}>
-        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#0a2240' }}>{info.confirmed_count}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Confirmed</p></div>
-        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#27ae60' }}>{money(info.total_paid)}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Paid</p></div>
-        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#f59e0b' }}>{money(info.total_unpaid)}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Awaiting payment</p></div>
+        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#0a2240' }}>{monthVerifs.filter(function(v) { return v.status === 'confirmed'; }).length}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Confirmed</p></div>
+        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#27ae60' }}>{money(monthVerifs.filter(function(v) { return v.status === 'confirmed' && v.payment_status === 'paid'; }).reduce(function(t, v) { return t + (Number(v.fee_amount) || 0); }, 0))}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Paid</p></div>
+        <div><p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '900', color: '#f59e0b' }}>{money(monthVerifs.filter(function(v) { return v.status === 'confirmed' && v.payment_status !== 'paid'; }).reduce(function(t, v) { return t + (Number(v.fee_amount) || 0); }, 0))}</p><p style={{ margin: 0, fontSize: '0.7rem', color: '#64748b' }}>Awaiting payment</p></div>
       </div>
       {clearableIds.length > 0 && (
         <div style={{ textAlign: 'right', marginBottom: '4px' }}>
@@ -6371,8 +6377,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     } catch(e) { console.error('Mark admin message read error:', e.message); }
   };
 
-  const fetchAdminInspections = async function() {
-    setAdminInspLoading(true);
+  const fetchAdminInspections = async function(silent) {
+    if (silent !== true) setAdminInspLoading(true);
     try {
       var token = localStorage.getItem('gh_token');
       var res = await fetch(API_URL + '/api/admin/inspections', { headers: { Authorization: 'Bearer ' + token } });
@@ -6559,7 +6565,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   useEffect(function() {
     if (adminTab === 'inspections') {
       fetchAdminInspections();
-      var inspPollInterval = setInterval(fetchAdminInspections, 30000);
+      var inspPollInterval = setInterval(function() { fetchAdminInspections(true); }, 30000);
       return function() { clearInterval(inspPollInterval); };
     }
   }, [adminTab]);
@@ -9257,7 +9263,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                 <p style={{ margin: '0 0 6px 0', fontSize: '0.72rem', fontWeight: '700', color: '#7e22ce', textTransform: 'uppercase' }}>Salary</p>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                                   <p style={{ margin: 0, fontSize: '0.76rem', color: '#374151' }}>
-                                    {gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)} / {gha.monthly_target || 0} qualified agents{gha.is_first_month ? ' (first month)' : ''}
+                                    {gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)} / {gha.monthly_target || 0} onboarded agents{gha.is_first_month ? ' (first month)' : ''}
                                   </p>
                                   <p style={{ margin: 0, fontSize: '0.76rem', fontWeight: '700', color: gha.target_met ? '#27ae60' : '#f59e0b' }}>
                                     {gha.target_met ? 'Target met' : 'Below target'}
@@ -9323,7 +9329,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                   <button disabled={!gha.has_bank_details}
                                     onClick={async function() {
                                       if (!gha.has_bank_details) { alert('No bank details on file for this GHA'); return; }
-                                      if (!window.confirm('Pay salary ₦' + parseFloat(gha.salary_due).toLocaleString() + ' to ' + gha.full_name + '? (' + (gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)) + '/' + (gha.monthly_target || 0) + ' qualified agents)')) return;
+                                      if (!window.confirm('Pay salary ₦' + parseFloat(gha.salary_due).toLocaleString() + ' to ' + gha.full_name + '? (' + (gha.qualified_agents != null ? gha.qualified_agents : (gha.subscribing_agents || 0)) + '/' + (gha.monthly_target || 0) + ' onboarded agents)')) return;
                                       try {
                                         var token = localStorage.getItem('gh_token');
                                         var res = await fetch(API_URL + '/api/admin/mark-staff-paid', {
@@ -9633,7 +9639,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         { label: 'SA Commission', value: monthlyHistory.sa_commission || 0, sub: 'Unpaid: ₦' + parseFloat(monthlyHistory.unpaid_sa_commission || 0).toLocaleString(), color: '#3b82f6', icon: '🤝' },
                         { label: 'Inspections', value: monthlyHistory.total_inspections || 0, color: '#f59e0b', icon: '🔍', isCount: true },
                         { label: 'Agents', value: monthlyHistory.agent_subscriptions || 0, color: '#8b5cf6', icon: '👥', isCount: true },
-                        { label: 'Qualified agents', value: ghaTotals.active_subscriptions, sub: 'Bonus: ₦' + Number(ghaTotals.bonus).toLocaleString(), color: '#0d9488', icon: '🎯', isCount: true },
+                        { label: 'Onboarded agents', value: ghaTotals.active_subscriptions, sub: 'Bonus: ₦' + Number(ghaTotals.bonus).toLocaleString(), color: '#0d9488', icon: '🎯', isCount: true },
                       ].map(function(stat) {
                         return (
                           <div key={stat.label} style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '14px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
@@ -9663,7 +9669,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         <div style={{ overflowX: 'auto', marginBottom: '24px' }}>
                           <div style={{ minWidth: '860px' }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '7px 14px', backgroundColor: '#f8fafc', borderRadius: '8px', marginBottom: '5px', fontSize: '0.62rem', fontWeight: '800', color: '#94a3b8', letterSpacing: '0.06em' }}>
-                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>QUALIFIED (₦ BONUS)</span><span>REVENUE</span><span>GHA COMM</span><span>SA COMM</span>
+                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>ONBOARDED (₦ BONUS)</span><span>REVENUE</span><span>GHA COMM</span><span>SA COMM</span>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                               {ghaSummary.map(function(g) {
@@ -10033,9 +10039,9 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 
                   {/* Monthly target for subscribing agents */}
                   <div style={{ backgroundColor: '#fff', border: '1.5px solid #e2e8f0', borderRadius: '12px', padding: '16px', marginBottom: '16px' }}>
-                    <p style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Target size={15} /> {kpiTab} Monthly Target — Subscribing Agents</p>
+                    <p style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Target size={15} /> {kpiTab} Monthly Target — {kpiTab === 'GHA' ? 'Onboarded Agents' : 'Subscribing Agents'}</p>
                     <p style={{ margin: '0 0 12px 0', fontSize: '0.76rem', color: '#64748b' }}>
-                      {kpiTab === 'GHA' ? 'GHAs who reach this target earn their full salary. Below it, they are paid per subscribing agent (see Settings).' : 'Number of subscribing agents each SA is expected to reach every month.'}
+                      {kpiTab === 'GHA' ? 'The number of agents a GHA should onboard each month. They earn their basic salary plus a bonus for every onboarded agent. Agents do not need to subscribe (see Settings).' : 'Number of subscribing agents each SA is expected to reach every month.'}
                     </p>
                     {targetsMsg && (
                       <p style={{ margin: '0 0 10px 0', fontSize: '0.8rem', fontWeight: '600', color: targetsMsg.indexOf('Error') === 0 ? '#b91c1c' : '#166534' }}>{targetsMsg}</p>
@@ -10078,7 +10084,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         var subs = s.subscribing_agents || 0;
                         var pct = target > 0 ? Math.min(100, Math.round((subs / target) * 100)) : 0;
                         var metrics = [
-                          { label: 'Subscribing Agents', display: subs + (target > 0 ? ' / ' + target : ''), sub: target > 0 ? pct + '% of monthly target' : 'No target set' },
+                          { label: isSAType ? 'Subscribing Agents' : 'Onboarded Agents', display: subs + (target > 0 ? ' / ' + target : ''), sub: target > 0 ? pct + '% of monthly target' : 'No target set' },
                           { label: 'Customer Satisfaction', display: s.csat_score != null ? (Number(s.csat_score) / 20).toFixed(1) + '/5' : '—', sub: 'Target: 4.7/5' },
                           { label: isSAType ? 'Agent Approval' : 'Agent Verification', display: s.onboarding_milestones_score != null ? Number(s.onboarding_milestones_score).toFixed(1) + '%' : '—', sub: isSAType ? 'Target: 20 agents' : 'Target: 5 verifications' },
                         ];
@@ -11071,12 +11077,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                   <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
                     <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>GHA Pay &amp; Targets</h3>
                     <p style={{ margin: '0 0 16px 0', color: '#64748b', fontSize: '0.78rem' }}>
-                      Every GHA earns a basic monthly salary, a bonus for each qualified agent (registered, linked to the GHA and approved by GetHome), a commission on their agents' subscriptions (set in the commission rate card above) and a flat fee per confirmed accompanied inspection. The verification fee is set in the next card. A GHA's first month uses the lower first-month target; after that the standard monthly target applies. Changes apply to the current and future months.</p>
+                      Every GHA earns a basic monthly salary, a bonus for each onboarded agent (registered, linked to the GHA and approved by GetHome), a commission on their agents' subscriptions (set in the commission rate card above) and a flat fee per confirmed accompanied inspection. The verification fee is set in the next card. A GHA's first month uses the lower first-month target; after that the standard monthly target applies. Changes apply to the current and future months.</p>
                     {[
                       { label: 'Basic monthly salary', val: ghaSalary, set: setGhaSalary, money: true },
-                      { label: 'Bonus per qualified agent', val: ghaBonus, set: setGhaBonus, money: true },
-                      { label: 'First-month target (qualified agents)', val: ghaFirstTarget, set: setGhaFirstTarget, money: false },
-                      { label: 'Standard monthly target (qualified agents)', val: ghaMonthlyTarget, set: setGhaMonthlyTarget, money: false },
+                      { label: 'Bonus per onboarded agent', val: ghaBonus, set: setGhaBonus, money: true },
+                      { label: 'First-month target (onboarded agents)', val: ghaFirstTarget, set: setGhaFirstTarget, money: false },
+                      { label: 'Standard monthly target (onboarded agents)', val: ghaMonthlyTarget, set: setGhaMonthlyTarget, money: false },
                       { label: 'Inspection assistance fee (per completed inspection)', val: ghaAccompanyFee, set: setGhaAccompanyFee, money: true },
                     ].map(function(f) {
                       return (
@@ -11116,7 +11122,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                     </button>
                     <div style={{ marginTop: '10px', padding: '10px 14px', backgroundColor: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
                       <p style={{ margin: 0, fontSize: '0.74rem', color: '#1e40af' }}>
-                        ℹ Example: a GHA with {parseInt(ghaMonthlyTarget) || 0} qualified agents earns ₦{(parseFloat(ghaSalary) || 0).toLocaleString()} basic salary + ₦{((parseInt(ghaMonthlyTarget) || 0) * (parseFloat(ghaBonus) || 0)).toLocaleString()} bonus, plus commission. First-month target: {parseInt(ghaFirstTarget) || 0}. A GHA who misses it is not closed automatically; you decide in the GHA list.</p>
+                        ℹ Example: a GHA with {parseInt(ghaMonthlyTarget) || 0} onboarded agents earns ₦{(parseFloat(ghaSalary) || 0).toLocaleString()} basic salary + ₦{((parseInt(ghaMonthlyTarget) || 0) * (parseFloat(ghaBonus) || 0)).toLocaleString()} bonus, plus commission. First-month target: {parseInt(ghaFirstTarget) || 0}. A GHA who misses it is not closed automatically; you decide in the GHA list.</p>
                     </div>
                   </div>
                 )}
@@ -12359,7 +12365,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                     <div style={{ ...cardSt, padding: '18px 20px', marginBottom: '20px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                         <div>
-                          <p style={{ margin: '0 0 4px 0', fontSize: '0.72rem', color: '#64748b', fontWeight: '700', letterSpacing: '0.06em', fontFamily: "'Inter', sans-serif" }}>{si.is_first_month ? 'FIRST-MONTH TARGET' : 'MONTHLY TARGET'} — QUALIFIED AGENTS</p>
+                          <p style={{ margin: '0 0 4px 0', fontSize: '0.72rem', color: '#64748b', fontWeight: '700', letterSpacing: '0.06em', fontFamily: "'Inter', sans-serif" }}>{si.is_first_month ? 'FIRST-MONTH TARGET' : 'MONTHLY TARGET'} — ONBOARDED AGENTS</p>
                           <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: '900', color: '#0a2240', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{subs} <span style={{ fontSize: '1rem', color: '#64748b', fontWeight: '700' }}>/ {tgt}</span></p>
                         </div>
                         <div style={{ textAlign: 'right' }}>
@@ -12373,10 +12379,24 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                       <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', fontFamily: "'Inter', sans-serif" }}>
                         {(si.target_met
                           ? 'Target met! '
-                          : tgt > 0 ? (tgt - subs) + ' more qualified agent' + (tgt - subs === 1 ? '' : 's') + ' to reach your ' + (si.is_first_month ? 'first-month' : 'monthly') + ' target of ' + tgt + '. ' : '')
-                          + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each qualified agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission. A qualified agent has registered, is linked to you and has been approved by GetHome.'
+                          : tgt > 0 ? (tgt - subs) + ' more onboarded agent' + (tgt - subs === 1 ? '' : 's') + ' to reach your ' + (si.is_first_month ? 'first-month' : 'monthly') + ' target of ' + tgt + '. ' : '')
+                          + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each onboarded agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission. A onboarded agent has registered, is linked to you and has been approved by GetHome.'
                           + (si.is_first_month && !si.target_met ? ' Reaching the first-month target is required to stay in the programme.' : '')}
                       </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', margin: '12px 0 0 0' }}>
+                        {[
+                          { l: 'SALARY + BONUS DUE', v: si.salary_due || 0 },
+                          { l: 'SUBSCRIPTION COMMISSION' + (si.commission_agents ? ' (' + si.commission_agents + ' agent' + (si.commission_agents === 1 ? '' : 's') + ')' : ''), v: si.commission_unpaid || 0 },
+                          { l: 'TOTAL FOR PAYMENT', v: si.total_for_payment != null ? si.total_for_payment : (si.salary_due || 0) + (si.commission_unpaid || 0), strong: true },
+                        ].map(function(x) {
+                          return (
+                            <div key={x.l} style={{ backgroundColor: x.strong ? '#0a2240' : '#f8fafc', borderRadius: '10px', padding: '10px 12px' }}>
+                              <p style={{ margin: '0 0 3px 0', fontSize: '0.58rem', fontWeight: '700', letterSpacing: '0.05em', color: x.strong ? 'rgba(255,255,255,0.7)' : '#64748b' }}>{x.l}</p>
+                              <p style={{ margin: 0, fontSize: '0.98rem', fontWeight: '900', color: x.strong ? '#fff' : '#0a2240' }}>₦{Number(x.v).toLocaleString()}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
                       {si.salary_paid > 0 && (
                         <p style={{ margin: '6px 0 0 0', fontSize: '0.74rem', color: '#166534', fontWeight: '600' }}>Salary paid so far this month: ₦{si.salary_paid.toLocaleString()}</p>
                       )}
@@ -13198,7 +13218,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                   <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '24px' }}>
                     {[
                       { label: 'TOTAL AGENTS ACTIVE', value: totalAgentsActive, borderColor: '#0a2240' },
-                      { label: 'QUALIFIED AGENTS' + (monthlyHistory.salary && monthlyHistory.salary.monthly_target ? ' (TARGET ' + monthlyHistory.salary.monthly_target + ')' : ''), value: (monthlyHistory.salary && monthlyHistory.salary.qualified_agents) || 0, borderColor: '#0d9488' },
+                      { label: 'ONBOARDED AGENTS' + (monthlyHistory.salary && monthlyHistory.salary.monthly_target ? ' (TARGET ' + monthlyHistory.salary.monthly_target + ')' : ''), value: (monthlyHistory.salary && monthlyHistory.salary.qualified_agents) || 0, borderColor: '#0d9488' },
                       { label: 'RECRUIT BONUS (₦' + Number((monthlyHistory.salary && monthlyHistory.salary.recruit_bonus_each) || 0).toLocaleString() + ' EACH)', value: fmtMoney((monthlyHistory.salary && monthlyHistory.salary.recruit_bonus) || 0), borderColor: '#f59e0b' },
                       { label: 'YOUR COMMISSION (' + currentGhaRate + '%)', value: fmtMoney(yourCommission), borderColor: '#27ae60' },
                     ].map(function(s) {
@@ -13882,8 +13902,8 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
     finally { setAgentsLoading(false); }
   }
 
-  async function fetchSubscriptions() {
-    setSubsLoading(true);
+  async function fetchSubscriptions(silent) {
+    if (silent !== true) setSubsLoading(true);
     try {
       var currentMonth = subMonth || new Date().toISOString().slice(0, 7);
       var res = await fetch(API_URL + '/api/sa/subscriptions?month=' + currentMonth, {
@@ -14355,7 +14375,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
     if (saTab !== 'earnings' && saTab !== 'subscriptions') return;
     var interval = setInterval(function() {
       fetchSAOverview();
-      fetchSubscriptions();
+      fetchSubscriptions(true);
     }, 60000);
     return function() { clearInterval(interval); };
   }, [saTab]);
