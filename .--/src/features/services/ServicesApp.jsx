@@ -11,7 +11,10 @@ import { canonicalState, stateKey, stateOfCity, STATE_CENTERS, countryOfState } 
 // GetHome Services - customer side. Uses the customer's existing GetHome login.
 // Props: user (logged-in GetHome user or null), AuthForm (the app's login/signup form), banks (bank list for provider payouts).
 export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
-  const [view, setView] = useState('home');          // home | book | bookings | detail | provider
+  // Outreach emails link to ?tab=services&join=provider: open straight on the provider registration screen.
+  const [view, setView] = useState(function () {
+    try { return new URLSearchParams(window.location.search).get('join') === 'provider' ? 'provider' : 'home'; } catch (e) { return 'home'; }
+  });          // home | book | bookings | detail | provider
   // Each time the screen changes (Book now, a booking, provider dashboard...) start at the top of it, not wherever the page was scrolled.
   const rootRef = useRef(null);
   const firstView = useRef(true);
@@ -53,7 +56,9 @@ export default function ServicesApp({ user, AuthForm, banks, onLogin }) {
   useEffect(function () {
     let want = null;
     try { want = window.sessionStorage.getItem('gh_svc_register'); window.sessionStorage.removeItem('gh_svc_register'); } catch (e) { /* storage blocked */ }
-    if (want) { setRegCat(want); setView('provider'); }
+    let join = false;
+    try { join = new URLSearchParams(window.location.search).get('join') === 'provider'; } catch (e) { /* ignore */ }
+    if (want || join) { setRegCat(want || 'provider'); setView('provider'); }
   }, []);
   // Returning from the payment page: ?services_payment=<bookingId>
   useEffect(function () {
