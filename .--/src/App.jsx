@@ -6395,8 +6395,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     finally { setGhaPaymentsLoading(false); }
   };
 
-  const fetchStaffPayments = async function(monthOverride) {
-    setStaffPaymentsLoading(true);
+  const fetchStaffPayments = async function(monthOverride, silent) {
+    if (!silent) setStaffPaymentsLoading(true);
     try {
       var token = localStorage.getItem('gh_token');
       var month = monthOverride || staffPaymentsMonth || new Date().toISOString().slice(0, 7);
@@ -6431,8 +6431,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     }
   };
 
-  const fetchEarnings = async function(month) {
-    setEarningsLoading(true);
+  const fetchEarnings = async function(month, silent) {
+    if (!silent) setEarningsLoading(true);
     try {
       var token = localStorage.getItem('gh_token');
       var m = month || earningsMonth;
@@ -6574,7 +6574,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   useEffect(function() {
     if (adminTab !== 'staff-payments') return;
     fetchStaffPayments(staffPaymentsMonthRef.current);
-    var interval = setInterval(function() { fetchStaffPayments(staffPaymentsMonthRef.current); }, 30000);
+    var interval = setInterval(function() { fetchStaffPayments(staffPaymentsMonthRef.current, true); }, 30000);
     return function() { clearInterval(interval); };
   }, [adminTab]);
 
@@ -6583,7 +6583,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   useEffect(function() {
     if (adminTab !== 'earnings') return;
     fetchEarnings(earningsMonthRef.current);
-    var interval = setInterval(function() { fetchEarnings(earningsMonthRef.current); }, 30000);
+    var interval = setInterval(function() { fetchEarnings(earningsMonthRef.current, true); }, 30000);
     return function() { clearInterval(interval); };
   }, [adminTab]);
 
@@ -8669,32 +8669,32 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                       {closeGhaTarget && (closeGhaTarget.id || closeGhaTarget.gha_code) === gKey && (
                                         <div style={{ marginTop: '8px', padding: '12px 14px', backgroundColor: '#fff7ed', border: '1.5px solid #fed7aa', borderRadius: '9px' }}>
                                           <p style={{ margin: '0 0 3px 0', fontWeight: '800', fontSize: '0.82rem', color: '#c2410c' }}>Close GHA Account — {g.gha_code || g.staff_id} {g.full_name || g.name}</p>
-                                          <p style={{ margin: '0 0 10px 0', fontSize: '0.74rem', color: '#92400e' }}>This will permanently close this GHA. All agents under this GHA will be transferred to the GHA you select below.</p>
-                                          <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: '700', color: '#92400e', marginBottom: '3px', letterSpacing: '0.04em' }}>TRANSFER AGENTS TO GHA:</label>
+                                          <p style={{ margin: '0 0 10px 0', fontSize: '0.74rem', color: '#92400e' }}>This permanently closes the GHA (fired or no longer working with GetHome). Transfer their agents to another GHA, or leave it empty: the agents stay on GetHome but their subscriptions will not count for any GHA.</p>
+                                          <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: '700', color: '#92400e', marginBottom: '3px', letterSpacing: '0.04em' }}>TRANSFER AGENTS TO GHA (OPTIONAL):</label>
                                           <select value={closeGhaTargetId} onChange={function(e){ setCloseGhaTargetId(e.target.value); }}
                                             style={{ width: '100%', padding: '8px 10px', borderRadius: '7px', border: '1.5px solid #fed7aa', fontSize: '0.80rem', color: '#0a2240', backgroundColor: '#fff', boxSizing: 'border-box', marginBottom: '9px' }}>
-                                            <option value="">Select target GHA…</option>
+                                            <option value="">Do not transfer (agents stay, no GHA)</option>
                                             {allGHAsAdmin.filter(function(x){ return (x.id || x.gha_code) !== gKey && x.status !== 'inactive'; }).map(function(x){
                                               return <option key={x.id || x.gha_code} value={x.id || x.gha_code || x.staff_id}>{(x.gha_code || x.staff_id) + ' – ' + (x.full_name || x.name)}</option>;
                                             })}
                                           </select>
                                           <div style={{ display: 'flex', gap: '7px' }}>
-                                            <button disabled={closingGha || !closeGhaTargetId} onClick={async function() {
+                                            <button disabled={closingGha} onClick={async function() {
                                               setClosingGha(true);
                                               try {
                                                 var token = localStorage.getItem('gh_token');
-                                                var res = await fetch(API_URL + '/api/admin/close-gha', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ gha_id: g.id || gKey, target_gha_id: closeGhaTargetId }) });
+                                                var res = await fetch(API_URL + '/api/admin/close-gha', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ gha_id: g.id || gKey, target_gha_id: closeGhaTargetId || undefined }) });
                                                 var data = await res.json();
                                                 if (!res.ok) throw new Error(data.error || 'Failed');
                                                 setAllGHAsAdmin(function(prev){ return prev.filter(function(x){ return (x.id || x.gha_code) !== gKey; }); });
                                                 setCloseGhaTarget(null); setCloseGhaTargetId('');
-                                                setActionMsg('GHA closed. ' + (data.agents_transferred || 0) + ' agents transferred to ' + closeGhaTargetId + '.');
+                                                setActionMsg('GHA closed. ' + (data.agents_transferred || 0) + (closeGhaTargetId ? ' agents transferred to ' + closeGhaTargetId + '.' : ' agents now have no GHA.'));
                                                 setTimeout(function(){ setActionMsg(''); }, 8000);
                                                 fetchAllGHAsAdmin();
                                               } catch(e) { setActionMsg('Error: ' + e.message); setTimeout(function(){ setActionMsg(''); }, 5000); }
                                               finally { setClosingGha(false); }
                                             }}
-                                              style={{ padding: '5px 14px', backgroundColor: closingGha || !closeGhaTargetId ? '#94a3b8' : '#c2410c', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '0.68rem', fontWeight: '700', cursor: closingGha || !closeGhaTargetId ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}>
+                                              style={{ padding: '5px 14px', backgroundColor: closingGha ? '#94a3b8' : '#c2410c', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '0.68rem', fontWeight: '700', cursor: closingGha ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}>
                                               {closingGha ? 'Closing…' : 'Confirm Close GHA'}
                                             </button>
                                             <button onClick={function(){ setCloseGhaTarget(null); setCloseGhaTargetId(''); }}
@@ -9573,11 +9573,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               }
               var ghaTotals = ghaSummary.reduce(function(acc, g) {
                 acc.total_agents += g.total_agents || 0;
-                acc.active_subscriptions += g.active_subscriptions || 0;
+                acc.active_subscriptions += g.qualified_agents || 0;
+                acc.bonus += g.recruit_bonus || 0;
                 acc.revenue += g.revenue || 0;
                 acc.inspections_done += g.inspections_done || 0;
                 return acc;
-              }, { total_agents: 0, active_subscriptions: 0, revenue: 0, inspections_done: 0 });
+              }, { total_agents: 0, active_subscriptions: 0, revenue: 0, inspections_done: 0, bonus: 0 });
 
               return (
                 <div>
@@ -9632,6 +9633,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         { label: 'SA Commission', value: monthlyHistory.sa_commission || 0, sub: 'Unpaid: ₦' + parseFloat(monthlyHistory.unpaid_sa_commission || 0).toLocaleString(), color: '#3b82f6', icon: '🤝' },
                         { label: 'Inspections', value: monthlyHistory.total_inspections || 0, color: '#f59e0b', icon: '🔍', isCount: true },
                         { label: 'Agents', value: monthlyHistory.agent_subscriptions || 0, color: '#8b5cf6', icon: '👥', isCount: true },
+                        { label: 'Qualified agents', value: ghaTotals.active_subscriptions, sub: 'Bonus: ₦' + Number(ghaTotals.bonus).toLocaleString(), color: '#0d9488', icon: '🎯', isCount: true },
                       ].map(function(stat) {
                         return (
                           <div key={stat.label} style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '14px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
@@ -9661,7 +9663,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         <div style={{ overflowX: 'auto', marginBottom: '24px' }}>
                           <div style={{ minWidth: '860px' }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '7px 14px', backgroundColor: '#f8fafc', borderRadius: '8px', marginBottom: '5px', fontSize: '0.62rem', fontWeight: '800', color: '#94a3b8', letterSpacing: '0.06em' }}>
-                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>ACTIVE SUBS</span><span>REVENUE</span><span>GHA COMM</span><span>SA COMM</span>
+                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>QUALIFIED (₦ BONUS)</span><span>REVENUE</span><span>GHA COMM</span><span>SA COMM</span>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                               {ghaSummary.map(function(g) {
@@ -9670,7 +9672,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                     <span style={{ fontWeight: '800', color: '#0a2240', fontSize: '0.80rem' }}>{g.gha_code}</span>
                                     <span style={{ color: '#0a2240', fontSize: '0.80rem' }}>{g.gha_name || g.full_name || '—'}</span>
                                     <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>{g.total_agents || 0}</span>
-                                    <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>{g.active_subscriptions || 0}</span>
+                                    <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>{g.qualified_agents || 0} <span style={{ color: '#166534', fontWeight: '800' }}>(₦{Number(g.recruit_bonus || 0).toLocaleString()})</span></span>
                                     <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>₦{Number(g.revenue || 0).toLocaleString()}</span>
                                     <span style={{ color: '#166534', fontWeight: '800', fontSize: '0.80rem' }}>₦{Number(g.gha_commission || 0).toLocaleString()}</span>
                                     <span style={{ color: '#1e40af', fontWeight: '800', fontSize: '0.80rem' }}>₦{Number(g.sa_commission || 0).toLocaleString()}</span>
@@ -9681,7 +9683,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                               <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '10px 14px', background: 'linear-gradient(135deg, #0a2240 0%, #0d3060 100%)', borderRadius: '8px', alignItems: 'center', marginTop: '4px' }}>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem', gridColumn: 'span 2' }}>TOTALS</span>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>{ghaTotals.total_agents}</span>
-                                <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>{ghaTotals.active_subscriptions}</span>
+                                <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>{ghaTotals.active_subscriptions} (₦{Number(ghaTotals.bonus).toLocaleString()})</span>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>₦{Number(ghaTotals.revenue).toLocaleString()}</span>
                                 <span style={{ fontWeight: '900', color: '#22c55e', fontSize: '0.80rem' }}>₦{Number(mhTotals.total_gha_commission || 0).toLocaleString()}</span>
                                 <span style={{ fontWeight: '900', color: '#60a5fa', fontSize: '0.80rem' }}>₦{Number(mhTotals.total_sa_commission || 0).toLocaleString()}</span>
@@ -11734,8 +11736,8 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
 
   function showMsg(msg) { setActionMsg(msg); setTimeout(function(){ setActionMsg(''); }, 4000); }
 
-  async function fetchGHAOverview() {
-    setOverviewLoading(true);
+  async function fetchGHAOverview(silent) {
+    if (silent !== true) setOverviewLoading(true);
     try {
       var res = await fetch(API_URL + '/api/gha/overview', { headers: { Authorization: 'Bearer ' + token } });
       var data = await res.json();
@@ -12085,7 +12087,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
     fetchGHANotifications().then(function(){ fetchMessages(); });
     var notifInterval = setInterval(fetchGHANotifications, 60000);
     var messagesInterval = setInterval(fetchMessages, 30000);
-    var overviewInterval = setInterval(fetchGHAOverview, 60000);
+    var overviewInterval = setInterval(function(){ fetchGHAOverview(true); fetchGhaSalaryInfo(); }, 60000);
     return function() { clearInterval(notifInterval); clearInterval(messagesInterval); clearInterval(overviewInterval); };
   }, []);
   useEffect(function() {
@@ -12739,6 +12741,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                           <p style={{ margin: '0 0 2px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.9rem', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{a.full_name || a.name || 'Agent'}</p>
                           <p style={{ margin: '0 0 2px 0', color: '#64748b', fontSize: '0.76rem', fontFamily: "'Inter', sans-serif" }}>{a.email}</p>
                           {a.phone && <p style={{ margin: '0 0 6px 0', color: '#94a3b8', fontSize: '0.73rem', fontFamily: "'Inter', sans-serif" }}>{a.phone}</p>}
+                          {(a.city || a.state || a.office_address) && <p style={{ margin: '0 0 6px 0', color: '#64748b', fontSize: '0.73rem', fontFamily: "'Inter', sans-serif" }}>📍 {[a.city, a.state].filter(Boolean).join(', ') || a.office_address}</p>}
                           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                             {verLevelBadge(a.verification_level || a.level)}
                             <span style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: tierColor, color: '#fff', fontFamily: "'Inter', sans-serif" }}>{tierLabel}</span>
@@ -12821,6 +12824,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                               ['Full Name', a.full_name || a.name],
                               ['Email', a.email],
                               ['Phone', a.phone],
+                              ['Location', [a.city, a.state].filter(Boolean).join(', ')],
                               ['Office Address', a.office_address || a.address],
                               ['Experience', a.experience],
                               ['Specialty', a.specialty],
@@ -13194,6 +13198,8 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                   <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '24px' }}>
                     {[
                       { label: 'TOTAL AGENTS ACTIVE', value: totalAgentsActive, borderColor: '#0a2240' },
+                      { label: 'QUALIFIED AGENTS' + (monthlyHistory.salary && monthlyHistory.salary.monthly_target ? ' (TARGET ' + monthlyHistory.salary.monthly_target + ')' : ''), value: (monthlyHistory.salary && monthlyHistory.salary.qualified_agents) || 0, borderColor: '#0d9488' },
+                      { label: 'RECRUIT BONUS (₦' + Number((monthlyHistory.salary && monthlyHistory.salary.recruit_bonus_each) || 0).toLocaleString() + ' EACH)', value: fmtMoney((monthlyHistory.salary && monthlyHistory.salary.recruit_bonus) || 0), borderColor: '#f59e0b' },
                       { label: 'YOUR COMMISSION (' + currentGhaRate + '%)', value: fmtMoney(yourCommission), borderColor: '#27ae60' },
                     ].map(function(s) {
                       return (
