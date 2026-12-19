@@ -10348,8 +10348,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 </h2>
 
                 {settingsMsg && (
-                  <div style={{ backgroundColor: settingsMsg.startsWith('Error') ? '#fff7ed' : '#f0fff4', border: '1px solid ' + (settingsMsg.startsWith('Error') ? '#fed7aa' : '#bbf7d0'), borderRadius: '10px', padding: '10px 14px', marginBottom: '16px' }}>
-                    <p style={{ margin: 0, color: settingsMsg.startsWith('Error') ? '#c2410c' : '#166534', fontSize: '0.82rem', fontWeight: '600' }}>{settingsMsg}</p>
+                  <div onClick={function() { setSettingsMsg(''); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,34,64,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px' }}>
+                    <div onClick={function(e) { e.stopPropagation(); }} style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '24px 22px', width: '100%', maxWidth: '340px', textAlign: 'center', boxShadow: '0 20px 50px rgba(10,34,64,0.3)' }}>
+                      <div style={{ width: '46px', height: '46px', borderRadius: '50%', margin: '0 auto 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.4rem', fontWeight: '900', backgroundColor: settingsMsg.startsWith('Error') ? '#fff7ed' : '#f0fff4', color: settingsMsg.startsWith('Error') ? '#c2410c' : '#166534' }}>{settingsMsg.startsWith('Error') ? '!' : '✓'}</div>
+                      <p style={{ margin: '0 0 16px 0', color: '#0a2240', fontSize: '0.9rem', fontWeight: '700', lineHeight: 1.45 }}>{settingsMsg}</p>
+                      <button onClick={function() { setSettingsMsg(''); }} style={{ padding: '9px 28px', backgroundColor: settingsMsg.startsWith('Error') ? '#c2410c' : '#0a2240', color: '#fff', border: 'none', borderRadius: '9px', fontWeight: '700', fontSize: '0.84rem', cursor: 'pointer' }}>OK</button>
+                    </div>
                   </div>
                 )}
 
@@ -10374,7 +10378,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         setAdsEnabled(data.ads_enabled);
                         setSettingsMsg('Ads ' + (data.ads_enabled ? 'enabled' : 'disabled') + ' successfully');
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{
                       width: '56px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer',
@@ -10432,7 +10436,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           if (!res.ok) throw new Error('Failed to save');
                           setSettingsMsg('AdSense configuration saved successfully');
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                         Save AdSense Configuration
@@ -10479,7 +10483,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           if (!res.ok) throw new Error('Failed to save');
                           setSettingsMsg('AdMob configuration saved successfully');
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                         Save AdMob Configuration
@@ -10540,7 +10544,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       if (!res.ok) throw new Error(data.error || 'Failed');
                       setSettingsMsg('Bank details saved successfully');
                       window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                      setTimeout(function() { setSettingsMsg(''); }, 4500);
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     finally { setSettingsSaving(false); }
                   }} disabled={settingsSaving}
@@ -10568,7 +10572,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         setPromoEnabled(!promoEnabled);
                         setSettingsMsg('Promo ' + (!promoEnabled ? 'activated' : 'deactivated'));
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       }
                     }} style={{ width: '56px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer', backgroundColor: promoEnabled ? '#27ae60' : '#e2e8f0', position: 'relative', flexShrink: 0 }}>
                       <div style={{ width: '22px', height: '22px', borderRadius: '50%', backgroundColor: '#fff', position: 'absolute', top: '3px', left: promoEnabled ? '31px' : '3px', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
@@ -10635,7 +10639,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           if (!res.ok) throw new Error('Failed');
                           setSettingsMsg('Promo details saved successfully');
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ width: '100%', padding: '10px', backgroundColor: '#27ae60', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                         Save Promo Details
@@ -10664,7 +10668,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       if (!res.ok) throw new Error('Failed');
                       setSettingsMsg('Loan link updated successfully');
                       window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                      setTimeout(function() { setSettingsMsg(''); }, 4500);
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                   }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                     Save Loan Link
@@ -10692,7 +10696,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       if (!res.ok) throw new Error('Failed');
                       setSettingsMsg('Payment WhatsApp number updated');
                       window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                      setTimeout(function() { setSettingsMsg(''); }, 4500);
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                   }} style={{ width: '100%', padding: '10px', backgroundColor: '#25D366', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                     Save WhatsApp Number
@@ -10732,7 +10736,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       setSocialLinks(clean);
                       setSettingsMsg('Social media links updated');
                       window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                      setTimeout(function() { setSettingsMsg(''); }, 4500);
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                   }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                     Save Social Links
@@ -10776,7 +10780,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           setSettingsMsg('Featured listing fee updated to ₦' + parseFloat(featuredFeeInput).toLocaleString());
                           fetchAppSettings(); // refresh so current price shows immediately
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ flexShrink: 0, padding: '10px 18px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.84rem', cursor: 'pointer' }}>
                         Update Fee
@@ -10810,7 +10814,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           setAgencyCommissionEnabled(!agencyCommissionEnabled);
                           setSettingsMsg('Agency commission ' + (!agencyCommissionEnabled ? 'enabled' : 'disabled'));
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ width: '56px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer', backgroundColor: agencyCommissionEnabled ? '#27ae60' : '#e2e8f0', position: 'relative', flexShrink: 0 }}>
                         <div style={{ width: '22px', height: '22px', borderRadius: '50%', backgroundColor: '#fff', position: 'absolute', top: '3px', left: agencyCommissionEnabled ? '31px' : '3px', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
@@ -10843,7 +10847,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           setUnlimitedPlanEnabled(newVal);
                           window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
                           setSettingsMsg('Unlimited plan ' + (newVal ? 'enabled' : 'hidden from agents'));
-                          setTimeout(function() { setSettingsMsg(''); }, 3000);
+                          setTimeout(function() { setSettingsMsg(''); }, 4500);
                         } catch(err) { setSettingsMsg('Error: ' + err.message); }
                       }} style={{ width: '56px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer', backgroundColor: unlimitedPlanEnabled ? '#7e22ce' : '#e2e8f0', position: 'relative', flexShrink: 0 }}>
                         <div style={{ width: '22px', height: '22px', borderRadius: '50%', backgroundColor: '#fff', position: 'absolute', top: '3px', left: unlimitedPlanEnabled ? '31px' : '3px', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
@@ -10892,7 +10896,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         setSettingsMsg('Unlimited plan updated — ₦' + parseFloat(unlimitedPlanPrice).toLocaleString() + ' for ' + unlimitedDurationMonths + ' months');
                         fetchAppSettings(); // refresh so current price/duration show immediately
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', padding: '10px', backgroundColor: '#7e22ce', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                       Save Unlimited Plan Settings
@@ -10953,7 +10957,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         setSettingsMsg('Plan prices updated — Premium: ₦' + parseFloat(premiumPlanPrice).toLocaleString() + ' · Agency: ₦' + parseFloat(agencyPlanPrice).toLocaleString());
                         fetchAppSettings(); // refresh so current prices show immediately
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                       Save Plan Prices
@@ -11007,7 +11011,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                               // Re-fetch staff payments to show updated calculations
                               fetchStaffPayments();
                               fetchAllPayments(paymentsMonth);
-                              setTimeout(function() { setSettingsMsg(''); }, 3000);
+                              setTimeout(function() { setSettingsMsg(''); }, 4500);
                             } catch(err) { setSettingsMsg('Error: ' + err.message); }
                           }} style={{ flexShrink: 0, padding: '9px 14px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer' }}>
                             Save
@@ -11052,7 +11056,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                               // Re-fetch staff payments to show updated calculations
                               fetchStaffPayments();
                               fetchAllPayments(paymentsMonth);
-                              setTimeout(function() { setSettingsMsg(''); }, 3000);
+                              setTimeout(function() { setSettingsMsg(''); }, 4500);
                             } catch(err) { setSettingsMsg('Error: ' + err.message); }
                           }} style={{ flexShrink: 0, padding: '9px 14px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer' }}>
                             Save
@@ -11115,7 +11119,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         }
                         setSettingsMsg('GHA pay and targets updated successfully');
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', marginTop: '6px', padding: '11px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.86rem' }}>
                       Save GHA Pay &amp; Targets
@@ -11164,7 +11168,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           if (!res.ok) throw new Error('Failed to save ' + pairs[i][0]);
                         }
                         setSettingsMsg('Verification fees updated successfully');
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', marginTop: '6px', padding: '11px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.86rem' }}>
                       Save Verification Fees
@@ -11219,7 +11223,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           escrow_fee_rate: String(rate),
                         });
                         window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                        setTimeout(function() { setSettingsMsg(''); }, 3000);
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
                       } catch(err) { setSettingsMsg('Error: ' + err.message); }
                     }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                       Save Escrow Rate
@@ -11255,7 +11259,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       setSettingsMsg(blank ? 'Shortlets now use the general escrow rate' : 'Shortlet escrow fee set to ' + pct + '%');
                       window.__gethomeSettings = Object.assign(window.__gethomeSettings || {}, { shortlet_escrow_fee_rate: value });
                       window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                      setTimeout(function() { setSettingsMsg(''); }, 3000);
+                      setTimeout(function() { setSettingsMsg(''); }, 4500);
                     } catch(err) { setSettingsMsg('Error: ' + err.message); }
                   }} style={{ width: '100%', padding: '10px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.84rem' }}>
                     Save Shortlet Escrow Fee
@@ -14675,7 +14679,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         )}
 
         {/* ── OVERVIEW ── */}
-        {saTab === 'growth' && <GrowthCRM token={token} />}
+        {saTab === 'growth' && <GrowthCRM token={token} role="SA" />}
 
         {saTab === 'overview' && (function() {
           var overviewMonthLabel = new Date().toLocaleString('default', { month: 'long', year: 'numeric' });

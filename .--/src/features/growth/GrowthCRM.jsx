@@ -45,7 +45,7 @@ function reqSummary(r) {
     r.budget_max ? 'up to ₦' + Number(r.budget_max).toLocaleString() : null].filter(Boolean).join(' · ');
 }
 
-function Leads({ token }) {
+function Leads({ token, role }) {
   const api = useApi(token);
   const [leads, setLeads] = useState([]);
   const [filter, setFilter] = useState('');
@@ -80,7 +80,7 @@ function Leads({ token }) {
       </div>
       {msg && <div style={{ color: '#b91c1c', fontSize: '0.82rem', marginBottom: 8 }}>{msg}</div>}
       {loading && <div style={{ color: '#64748b' }}>Loading...</div>}
-      {!loading && !leads.length && <div style={Object.assign({}, card, { color: '#64748b' })}>No leads yet. Leads from the AI assistant in your area appear here.</div>}
+      {!loading && !leads.length && <div style={Object.assign({}, card, { color: '#64748b' })}>{role === 'SA' ? 'No leads yet. Customer leads assigned to you by GetHome (including AI assistant chats from the cities you cover) appear here.' : 'No leads yet. Customer leads assigned to you by GetHome (including AI assistant chats from your area) appear here.'}</div>}
       {leads.map(function (l) {
         const phone = l.phone ? '+' + l.phone.replace(/^\+/, '') : null;
         return (
@@ -266,7 +266,7 @@ function Recruits({ token }) {
   );
 }
 
-export default function GrowthCRM({ token }) {
+export default function GrowthCRM({ token, role }) {
   const [view, setView] = useState('leads');
   if (!token) return <div style={card}>Please log in again.</div>;
   return (
@@ -277,7 +277,7 @@ export default function GrowthCRM({ token }) {
           return <button key={t[0]} onClick={function () { setView(t[0]); }} style={{ padding: '8px 16px', borderRadius: 10, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem', backgroundColor: active ? '#0a2240' : '#f1f5f9', color: active ? '#fff' : '#334155' }}>{t[1]}</button>;
         })}
       </div>
-      {view === 'leads' ? <Leads token={token} /> : <Recruits token={token} />}
+      {view === 'leads' ? <Leads token={token} role={role} /> : <Recruits token={token} />}
     </div>
   );
 }
