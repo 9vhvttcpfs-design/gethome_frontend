@@ -15067,8 +15067,12 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
             <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Agent Approval Workflow</h2>
 
             {agentWorkflowMsg && (
-              <div style={{ backgroundColor: agentWorkflowMsg.startsWith('Error') ? '#fef2f2' : '#f0fff4', border: '1.5px solid ' + (agentWorkflowMsg.startsWith('Error') ? '#fecaca' : '#86efac'), borderRadius: '10px', padding: '12px 16px', marginBottom: '16px' }}>
-                <p style={{ margin: 0, fontWeight: '600', fontSize: '0.86rem', color: agentWorkflowMsg.startsWith('Error') ? '#b91c1c' : '#166534', fontFamily: "'Inter', sans-serif" }}>{agentWorkflowMsg}</p>
+              <div onClick={function() { setAgentWorkflowMsg(''); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,34,64,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px' }}>
+                <div onClick={function(e) { e.stopPropagation(); }} style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '24px 22px', width: '100%', maxWidth: '340px', textAlign: 'center', boxShadow: '0 20px 50px rgba(10,34,64,0.3)' }}>
+                  <div style={{ width: '46px', height: '46px', borderRadius: '50%', margin: '0 auto 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.4rem', fontWeight: '900', backgroundColor: agentWorkflowMsg.startsWith('Error') ? '#fef2f2' : '#f0fff4', color: agentWorkflowMsg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{agentWorkflowMsg.startsWith('Error') ? '!' : '✓'}</div>
+                  <p style={{ margin: '0 0 16px 0', color: '#0a2240', fontSize: '0.9rem', fontWeight: '700', lineHeight: 1.45 }}>{agentWorkflowMsg}</p>
+                  <button onClick={function() { setAgentWorkflowMsg(''); }} style={{ padding: '9px 28px', backgroundColor: agentWorkflowMsg.startsWith('Error') ? '#b91c1c' : '#0a2240', color: '#fff', border: 'none', borderRadius: '9px', fontWeight: '700', fontSize: '0.84rem', cursor: 'pointer' }}>OK</button>
+                </div>
               </div>
             )}
 
@@ -15180,7 +15184,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                               }}
                               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #bfdbfe', fontSize: '0.82rem', color: '#0a2240', marginBottom: '8px', fontFamily: "'Inter', sans-serif", backgroundColor: '#fff', boxSizing: 'border-box' }}>
                               <option value="">{pendingAgentAction[a.id] === 'assigning' ? 'Assigning…' : 'Select GHA to assign instantly →'}</option>
-                              {saGhas.map(function(g) {
+                              {saGhas.filter(function(g) { return g.status !== 'inactive'; }).map(function(g) {
                                 return <option key={g.id} value={g.id}>{g.gha_code} - {g.full_name} ({g.agent_count} agents)</option>;
                               })}
                             </select>
