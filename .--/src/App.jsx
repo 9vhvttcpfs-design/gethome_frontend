@@ -18183,10 +18183,12 @@ function AppContent() {
         .gh-footer-link:hover { color: #fff !important; }
         .gh-footer-contact:hover { color: rgba(255,255,255,0.9) !important; }
         .gh-footer-legal:hover { color: rgba(255,255,255,0.9) !important; }
-        .gh-fhead { color: rgba(255,255,255,0.85); font-size: 0.75rem; font-weight: 700; margin: 0 0 8px 0; text-transform: uppercase; letter-spacing: 0.08em; font-family: 'Inter', sans-serif; }
-        .gh-flink { display: flex; align-items: center; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 10px; margin: 0 0 2px -10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.6); font-size: 0.86rem; font-family: 'Inter', sans-serif; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: rgba(34,197,94,0.25); touch-action: manipulation; transition: background 0.15s, color 0.15s; }
+        .gh-fhead { color: rgba(255,255,255,0.85); font-size: 0.75rem; font-weight: 700; margin: 0 0 4px 0; text-transform: uppercase; letter-spacing: 0.08em; font-family: 'Inter', sans-serif; }
+        .gh-flink { display: flex; align-items: center; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 10px; margin: 0 0 0 -10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.6); font-size: 0.86rem; font-family: 'Inter', sans-serif; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: rgba(34,197,94,0.25); touch-action: manipulation; transition: background 0.15s, color 0.15s; }
         .gh-flink:hover, .gh-flink:active { background: rgba(255,255,255,0.07); color: #fff; }
-        .gh-flegal { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.5); font-size: 0.78rem; font-family: 'Inter', sans-serif; cursor: pointer; text-decoration: underline; touch-action: manipulation; }
+        .gh-fbtn { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 220px; min-height: 38px; box-sizing: border-box; margin: 8px 0 0 0; padding: 0 14px; background: #22c55e; color: #fff; border: none; border-radius: 10px; font-size: 0.82rem; font-weight: 700; font-family: 'Inter', sans-serif; text-decoration: none; text-align: center; cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 10px rgba(34,197,94,0.25); transition: background 0.15s, transform 0.15s; }
+        .gh-fbtn:hover, .gh-fbtn:active { background: #16a34a; transform: translateY(-1px); }
+        .gh-flegal { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.5); font-size: 0.78rem; font-family: 'Inter', sans-serif; cursor: pointer; text-decoration: underline; touch-action: manipulation; }
         .gh-flegal:hover, .gh-flegal:active { background: rgba(255,255,255,0.07); color: #fff; }
       `}</style>
       {selectedProperty && <PricingModal property={selectedProperty} onClose={function(){ setSelectedProperty(null); }} onBlockAgent={function(agentId){ setBlockedAgents(function(prev) { return prev.includes(agentId) ? prev : [...prev, agentId]; }); setSelectedProperty(null); }} user={user} onUserChange={function(u){ setUser(u); localStorage.setItem('gh_user', JSON.stringify(u)); }} globalSettings={globalSettings} />}
@@ -19274,7 +19276,7 @@ function AppContent() {
       {/* Footer starts here */}
       <footer style={{ background: 'linear-gradient(170deg, #0b1e35 0%, #060f1e 100%)', color: 'rgba(255,255,255,0.65)', marginTop: 'auto', borderTop: '1px solid rgba(255,255,255,0.07)' }}>
         <div style={{ padding: isMobile ? '36px 4% 28px' : '60px 5% 40px', maxWidth: '1400px', margin: '0 auto' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr 1.2fr', gap: isMobile ? '24px 16px' : '40px', marginBottom: '32px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr 1.2fr', gap: isMobile ? '18px 16px' : '32px', marginBottom: '24px' }}>
             <div style={isMobile ? { gridColumn: '1 / -1' } : undefined}>
               <h3 style={{ color: '#fff', fontSize: isMobile ? '1.5rem' : '1.7rem', fontWeight: '800', margin: '0 0 12px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.8px' }}>Get<span style={{ color: '#22c55e' }}>Home</span></h3>
               <p style={{ fontSize: isMobile ? '0.78rem' : '0.82rem', lineHeight: '1.75', color: 'rgba(255,255,255,0.48)', margin: '0 0 18px 0', maxWidth: '300px', fontFamily: "'Inter', sans-serif" }}>Verified real estate marketplace across Africa. Every payment through GetHome is held in escrow until you verify and approve.</p>
@@ -19291,16 +19293,16 @@ function AppContent() {
             <div>
               <h4 className="gh-fhead">Quick Links</h4>
               {[['rent','For Rent'],['sale','For Sale'],['shortlet','Shortlets'],['services','Services'],['agent','Agent Portal']].map(function([tab, label]){ return <button key={tab} type="button" onClick={function(){ navigateTab(tab); }} className="gh-flink">{label}</button>; })}
-              <button type="button" onClick={function(){ setShowStaffLogin(true); }} className="gh-flink">Staff Login</button>
+              <button type="button" onClick={function(){ setShowStaffLogin(true); }} className="gh-fbtn">Staff Login</button>
               <button type="button" onClick={function() {
                 window.open('https://wa.me/' + formatWhatsAppNumber(globalSettings?.payment_whatsapp) + '?text=' + encodeURIComponent('Hello GetHome, I am interested in working with your team. Please send me more information.'), '_blank');
-              }} className="gh-flink">Work With Us</button>
+              }} className="gh-fbtn">Work With Us</button>
             </div>
             <div>
               <h4 className="gh-fhead">Services</h4>
               {['Escrow Protection','Proxy Inspection','Deep Cleaning','Relocation & Haulage'].map(function(s){ return <button key={s} type="button" onClick={function(){ navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-flink">{s}</button>; })}
-              <button type="button" onClick={function(){ try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-flink" style={{ color: '#27ae60', fontWeight: '700' }}>Become a service provider</button>
-              <a href={footerLoanUrl} target="_blank" rel="noopener noreferrer" className="gh-flink">Property Loans</a>
+              <button type="button" onClick={function(){ try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-fbtn">Become a service provider</button>
+              <a href={footerLoanUrl} target="_blank" rel="noopener noreferrer" className="gh-fbtn">Property Loans</a>
             </div>
             <div style={isMobile ? { gridColumn: '1 / -1' } : undefined}>
               <h4 className="gh-fhead">Contact</h4>
