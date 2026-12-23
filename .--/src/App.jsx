@@ -8200,9 +8200,6 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                           var saKey = sa.id || sa.sa_code || sa.staff_id;
                           var isExpanded = expandedSAGhas === saKey;
                           var saGhas = allGHAsAdmin.filter(function(g){ return g.sa_id === sa.id; });
-                          var globalSaRate = parseFloat((window.__gethomeSettings || {}).sa_commission_rate || saCommissionRate || 5);
-                          var effectiveSaRate = sa.commission_rate || globalSaRate;
-                          var isCustomSaRate = !!sa.commission_rate && parseFloat(sa.commission_rate) !== globalSaRate;
                           return (
                             <div key={saKey} style={{ ...cardStyle, padding: isMobile ? '10px 12px' : '13px 15px' }}>
                               <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '6px' : '10px' }}>
@@ -8221,16 +8218,9 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                   <span style={{ fontSize: '0.62rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #86efac', fontFamily: "'Inter', sans-serif" }}>{sa.listing_count || 0} Listings</span>
                                   <span style={{ fontSize: '0.62rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', fontFamily: "'Inter', sans-serif" }}>{sa.active_subscriptions || 0} Active / {sa.expired_subscriptions || 0} Expired Subs</span>
                                   <span style={{ fontSize: '0.58rem', padding: '2px 7px', borderRadius: '20px', fontWeight: '800', backgroundColor: sa.is_active === false ? '#fef2f2' : '#f0fff4', color: sa.is_active === false ? '#b91c1c' : '#166534', border: '1px solid ' + (sa.is_active === false ? '#fecaca' : '#86efac') }}>{sa.is_active === false ? 'INACTIVE' : 'ACTIVE'}</span>
-                                  <span style={{ backgroundColor: isCustomSaRate ? '#fef3c7' : '#f0fff4', color: isCustomSaRate ? '#92400e' : '#166534', border: '1px solid ' + (isCustomSaRate ? '#fde68a' : '#bbf7d0'), borderRadius: '20px', padding: '2px 8px', fontSize: '0.68rem', fontWeight: '800' }}>
-                                    {effectiveSaRate}% {isCustomSaRate ? '(custom)' : 'commission'}
-                                  </span>
+                                  <span style={{ backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '20px', padding: '2px 8px', fontSize: '0.62rem', fontWeight: '800' }}>Salary ₦{Number(saSalary || 0).toLocaleString()}</span>
                                 </div>
-                                <button onClick={function(){
-                                  setPromotingStaff({ id: sa.id, type: 'SA', name: sa.full_name || sa.sa_code, current_rate: effectiveSaRate });
-                                  setPromoteRate(String(effectiveSaRate));
-                                }} style={{ backgroundColor: 'transparent', border: '1.5px solid #27ae60', color: '#27ae60', borderRadius: '8px', padding: '5px 12px', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer', width: isMobile ? '100%' : undefined }}>
-                                  ⬆ Set Commission
-                                </button>
+                                
                                 <button onClick={function(){ setExpandedSAGhas(isExpanded ? null : saKey); if (!isExpanded && allGHAsAdmin.length === 0) fetchAllGHAsAdmin(); }}
                                   style={{ padding: '4px 10px', backgroundColor: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe', borderRadius: '7px', fontSize: '0.68rem', fontWeight: '700', cursor: 'pointer', width: isMobile ? '100%' : undefined }}>
                                   {isExpanded ? 'Hide GHAs' : 'View GHAs'}
@@ -8935,7 +8925,6 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                   {[
                     { label: 'Total Revenue', value: earningsSummary.total_revenue || 0, color: '#0a2240', icon: '💰' },
                     { label: 'GHA Commission', value: earningsSummary.gha_commission || 0, sub: 'Unpaid: ₦' + parseFloat(earningsSummary.unpaid_gha || 0).toLocaleString(), color: '#27ae60', icon: '👷' },
-                    { label: 'SA Commission', value: earningsSummary.sa_commission || 0, sub: 'Unpaid: ₦' + parseFloat(earningsSummary.unpaid_sa || 0).toLocaleString(), color: '#3b82f6', icon: '🤝' },
                     { label: 'Active Agents', value: earningsSummary.agent_count || 0, color: '#8b5cf6', icon: '👥', isCount: true },
                   ].map(function(stat) {
                     return (
@@ -8992,15 +8981,6 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                             <p style={{ margin: 0, fontWeight: '800', color: row.is_paid_gha ? '#27ae60' : '#f59e0b', fontSize: '0.82rem' }}>
                               ₦{parseFloat(row.gha_commission || 0).toLocaleString()}
                               <span style={{ fontSize: '0.64rem', marginLeft: '4px' }}>{row.is_paid_gha ? '✓ Paid' : '⏳ Pending'}</span>
-                            </p>
-                          </div>
-                        )}
-                        {row.sa_code && (
-                          <div>
-                            <p style={{ margin: '0 0 2px 0', fontSize: '0.68rem', color: '#94a3b8', fontWeight: '600' }}>SA ({row.sa_code})</p>
-                            <p style={{ margin: 0, fontWeight: '800', color: row.is_paid_sa ? '#27ae60' : '#3b82f6', fontSize: '0.82rem' }}>
-                              ₦{parseFloat(row.sa_commission || 0).toLocaleString()}
-                              <span style={{ fontSize: '0.64rem', marginLeft: '4px' }}>{row.is_paid_sa ? '✓ Paid' : '⏳ Pending'}</span>
                             </p>
                           </div>
                         )}
@@ -9649,7 +9629,6 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       {[
                         { label: 'Total Revenue', value: monthlyHistory.total_subscription_revenue || 0, color: '#0a2240', icon: '💰' },
                         { label: 'GHA Commission', value: monthlyHistory.gha_commission || 0, sub: 'Unpaid: ₦' + parseFloat(monthlyHistory.unpaid_gha_commission || 0).toLocaleString(), color: '#27ae60', icon: '👷' },
-                        { label: 'SA Commission', value: monthlyHistory.sa_commission || 0, sub: 'Unpaid: ₦' + parseFloat(monthlyHistory.unpaid_sa_commission || 0).toLocaleString(), color: '#3b82f6', icon: '🤝' },
                         { label: 'Inspections', value: monthlyHistory.total_inspections || 0, color: '#f59e0b', icon: '🔍', isCount: true },
                         { label: 'Agents', value: monthlyHistory.agent_subscriptions || 0, color: '#8b5cf6', icon: '👥', isCount: true },
                         { label: 'Onboarded agents', value: ghaTotals.active_subscriptions, sub: 'Bonus: ₦' + Number(ghaTotals.bonus).toLocaleString(), color: '#0d9488', icon: '🎯', isCount: true },
@@ -9681,31 +9660,29 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                       ) : (
                         <div style={{ overflowX: 'auto', marginBottom: '24px' }}>
                           <div style={{ minWidth: '860px' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '7px 14px', backgroundColor: '#f8fafc', borderRadius: '8px', marginBottom: '5px', fontSize: '0.62rem', fontWeight: '800', color: '#94a3b8', letterSpacing: '0.06em' }}>
-                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>ONBOARDED (₦ BONUS)</span><span>REVENUE</span><span>GHA COMM</span><span>SA COMM</span>
+                            <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr', gap: '0 10px', padding: '7px 14px', backgroundColor: '#f8fafc', borderRadius: '8px', marginBottom: '5px', fontSize: '0.62rem', fontWeight: '800', color: '#94a3b8', letterSpacing: '0.06em' }}>
+                              <span>GHA CODE</span><span>GHA NAME</span><span>AGENTS</span><span>ONBOARDED (₦ BONUS)</span><span>REVENUE</span><span>GHA COMM</span>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                               {ghaSummary.map(function(g) {
                                 return (
-                                  <div key={g.gha_code} style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '10px 14px', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', alignItems: 'center' }}>
+                                  <div key={g.gha_code} style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr', gap: '0 10px', padding: '10px 14px', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', alignItems: 'center' }}>
                                     <span style={{ fontWeight: '800', color: '#0a2240', fontSize: '0.80rem' }}>{g.gha_code}</span>
                                     <span style={{ color: '#0a2240', fontSize: '0.80rem' }}>{g.gha_name || g.full_name || '—'}</span>
                                     <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>{g.total_agents || 0}</span>
                                     <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>{g.qualified_agents || 0} <span style={{ color: '#166534', fontWeight: '800' }}>(₦{Number(g.recruit_bonus || 0).toLocaleString()})</span></span>
                                     <span style={{ color: '#0a2240', fontWeight: '700', fontSize: '0.80rem' }}>₦{Number(g.revenue || 0).toLocaleString()}</span>
                                     <span style={{ color: '#166534', fontWeight: '800', fontSize: '0.80rem' }}>₦{Number(g.gha_commission || 0).toLocaleString()}</span>
-                                    <span style={{ color: '#1e40af', fontWeight: '800', fontSize: '0.80rem' }}>₦{Number(g.sa_commission || 0).toLocaleString()}</span>
                                   </div>
                                 );
                               })}
                               {/* Totals row */}
-                              <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr 1fr', gap: '0 10px', padding: '10px 14px', background: 'linear-gradient(135deg, #0a2240 0%, #0d3060 100%)', borderRadius: '8px', alignItems: 'center', marginTop: '4px' }}>
+                              <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.3fr 0.8fr 1fr 1fr 1fr', gap: '0 10px', padding: '10px 14px', background: 'linear-gradient(135deg, #0a2240 0%, #0d3060 100%)', borderRadius: '8px', alignItems: 'center', marginTop: '4px' }}>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem', gridColumn: 'span 2' }}>TOTALS</span>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>{ghaTotals.total_agents}</span>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>{ghaTotals.active_subscriptions} (₦{Number(ghaTotals.bonus).toLocaleString()})</span>
                                 <span style={{ fontWeight: '900', color: '#fff', fontSize: '0.80rem' }}>₦{Number(ghaTotals.revenue).toLocaleString()}</span>
                                 <span style={{ fontWeight: '900', color: '#22c55e', fontSize: '0.80rem' }}>₦{Number(mhTotals.total_gha_commission || 0).toLocaleString()}</span>
-                                <span style={{ fontWeight: '900', color: '#60a5fa', fontSize: '0.80rem' }}>₦{Number(mhTotals.total_sa_commission || 0).toLocaleString()}</span>
                               </div>
                             </div>
                           </div>
@@ -10984,12 +10961,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 {/* Staff Commission Rates — super admin only */}
                 {isSuperAdmin && (
                   <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
-                    <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>Staff Commission Rates</h3>
+                    <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>GHA Commission Rate</h3>
                     <p style={{ margin: '0 0 16px 0', color: '#64748b', fontSize: '0.78rem' }}>
-                      Set the percentage commission earned by GHAs and SAs on each agent subscription payment. Changes apply to all future payments.
+                      Set the percentage commission GHAs earn on each agent subscription payment. SAs are on a fixed salary (see Service Agent Pay below). Changes apply to all future payments.
                     </p>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                       <div>
                         <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '700', color: '#374151', marginBottom: '6px' }}>
                           GHA Commission Rate
@@ -11035,50 +11012,6 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         </p>
                       </div>
 
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '700', color: '#374151', marginBottom: '6px' }}>
-                          SA Commission Rate
-                          <span style={{ marginLeft: '6px', color: '#94a3b8', fontWeight: '400' }}>Current: {saCommissionRate}%</span>
-                        </label>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <div style={{ position: 'relative', flex: 1 }}>
-                            <input type='number' min='0' max='50' step='0.5' placeholder='5'
-                              value={saCommissionRate}
-                              onChange={function(e) { setSaCommissionRate(e.target.value); }}
-                              style={{ width: '100%', padding: '9px 32px 9px 12px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.84rem', boxSizing: 'border-box' }} />
-                            <span style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b', fontSize: '0.84rem', fontWeight: '600' }}>%</span>
-                          </div>
-                          <button onClick={async function() {
-                            try {
-                              var token = localStorage.getItem('gh_token');
-                              var res = await fetch(API_URL + '/api/admin/settings', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-                                body: JSON.stringify({ setting_key: 'sa_commission_rate', setting_value: String(saCommissionRate) }),
-                              });
-                              if (!res.ok) throw new Error('Failed');
-                              setSettingsMsg('SA commission rate updated to ' + saCommissionRate + '%');
-                              fetchAppSettings();
-                              // Update window.__gethomeSettings immediately so all dashboards reflect new rate
-                              window.__gethomeSettings = Object.assign(window.__gethomeSettings || {}, {
-                                gha_commission_rate: ghaCommissionRate,
-                                sa_commission_rate: saCommissionRate,
-                              });
-                              // Dispatch event so all components refresh
-                              window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
-                              // Re-fetch staff payments to show updated calculations
-                              fetchStaffPayments();
-                              fetchAllPayments(paymentsMonth);
-                              setTimeout(function() { setSettingsMsg(''); }, 4500);
-                            } catch(err) { setSettingsMsg('Error: ' + err.message); }
-                          }} style={{ flexShrink: 0, padding: '9px 14px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer' }}>
-                            Save
-                          </button>
-                        </div>
-                        <p style={{ margin: '4px 0 0 0', fontSize: '0.70rem', color: '#94a3b8' }}>
-                          SA earns {saCommissionRate}% of each agent subscription (e.g. ₦{Math.round(8500 * (parseFloat(saCommissionRate) || 5) / 100).toLocaleString()} per Premium agent)
-                        </p>
-                      </div>
                     </div>
 
                     <div style={{ marginTop: '14px', padding: '10px 14px', backgroundColor: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
@@ -14837,6 +14770,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                 </div>
               );
             })()}
+            <VerificationEarnings />
             <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
               {[
                 { label: 'TOTAL AGENTS',           value: saOverview.total_agents || 0,                             borderColor: '#0a2240', icon: '👥' },
