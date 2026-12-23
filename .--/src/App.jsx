@@ -7,6 +7,7 @@ import { SUPPORTED_COUNTRIES } from './constants/countries';
 import { CountryProvider, useCountry } from './context/CountryContext';
 import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
+import { SaRolePanel, AdminSaReports } from './features/sa/SaRole';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
 import ServicesApp from './features/services/ServicesApp';
@@ -5828,6 +5829,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   const [ghaSalary, setGhaSalary]                       = useState('');
   const [ghaMonthlyTarget, setGhaMonthlyTarget]         = useState('30');
   const [ghaFirstTarget, setGhaFirstTarget]               = useState('15');
+  const [saSalary, setSaSalary]                           = useState('60000');
+  const [saGhaTarget, setSaGhaTarget]                     = useState('5');
   const [ghaBonus, setGhaBonus]                         = useState('500');
   const [ghaPpa, setGhaPpa]                             = useState('');
   const [saMonthlyTarget, setSaMonthlyTarget]           = useState('');
@@ -5913,6 +5916,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         if (data.gha_monthly_target !== undefined) setGhaMonthlyTarget(String(data.gha_monthly_target));
         if (data.gha_ppa !== undefined) setGhaPpa(String(data.gha_ppa));
         if (data.gha_first_month_target !== undefined) setGhaFirstTarget(String(data.gha_first_month_target));
+        if (data.sa_salary !== undefined) setSaSalary(String(data.sa_salary));
+        if (data.sa_gha_recruit_target !== undefined) setSaGhaTarget(String(data.sa_gha_recruit_target));
         if (data.gha_recruit_bonus !== undefined) setGhaBonus(String(data.gha_recruit_bonus));
         if (data.sa_monthly_target !== undefined) setSaMonthlyTarget(String(data.sa_monthly_target));
         if (data.verification_fee_gha !== undefined) setVerifFeeGha(String(data.verification_fee_gha));
@@ -6882,7 +6887,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     ['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
-    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
+    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
   ];
   function switchTab(t) {
     setAdminTab(t);
@@ -9490,6 +9495,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                             {isExpanded && (
                             <div style={{ padding: '0 16px 16px 16px', borderTop: '1px solid #f1f5f9' }}>
 
+                            <div style={{ backgroundColor: '#f0fdf4', borderRadius: '8px', padding: '8px 10px', marginBottom: '10px', border: '1px solid #bbf7d0' }}>
+                              <p style={{ margin: 0, fontSize: '0.76rem', color: '#166534', fontWeight: '700' }}>
+                                Fixed salary ₦{parseFloat(sa.salary_earned || 0).toLocaleString()}{sa.salary_paid > 0 ? ' · paid ₦' + parseFloat(sa.salary_paid).toLocaleString() : ''}{sa.salary_due > 0 ? ' · due ₦' + parseFloat(sa.salary_due).toLocaleString() : ''}
+                              </p>
+                            </div>
+
                             {(sa.commission_rows || []).length > 0 && (
                               <div style={{ backgroundColor: '#f8fafc', borderRadius: '8px', padding: '8px 10px', marginBottom: '10px' }}>
                                 <p style={{ margin: '0 0 6px 0', fontSize: '0.70rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Commission Breakdown</p>
@@ -9532,7 +9543,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                                     var res = await fetch(API_URL + '/api/admin/mark-staff-paid', {
                                       method: 'POST',
                                       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-                                      body: JSON.stringify({ staff_id: sa.sa_id, staff_type: 'SA', month_year: staffPaymentsMonth }),
+                                      body: JSON.stringify({ staff_id: sa.sa_id, staff_type: 'SA', month_year: staffPaymentsMonth, pay_salary: true }),
                                     });
                                     var d = await res.json();
                                     if (!res.ok) throw new Error(d.error || 'Failed');
@@ -9562,6 +9573,8 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             })()}
 
             {/* ── MONTHLY HISTORY ── */}
+            {adminTab === 'sa-reports' && <AdminSaReports token={localStorage.getItem('gh_token')} />}
+
             {adminTab === 'monthly-history' && (function() {
               var months = Array.from(new Set([historyMonth].concat(availableMonths || []))).sort().reverse();
               var ghaSummary = (monthlyHistory && monthlyHistory.gha_summaries) || [];
@@ -11073,6 +11086,52 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                         ℹ Rate changes apply to <strong>future payments only</strong> — existing earnings rows are not retroactively updated.
                       </p>
                     </div>
+                  </div>
+                )}
+
+                {/* SA fixed salary — super admin only */}
+                {isSuperAdmin && (
+                  <div style={{ backgroundColor: '#fff', borderRadius: '14px', padding: '20px', marginBottom: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(10,34,64,0.05)' }}>
+                    <h3 style={{ margin: '0 0 4px 0', fontWeight: '800', color: '#0a2240', fontSize: '0.94rem' }}>Service Agent (SA) Pay</h3>
+                    <p style={{ margin: '0 0 16px 0', color: '#64748b', fontSize: '0.78rem' }}>
+                      SAs earn a fixed monthly salary paid on the 28th, with no commission on GHA recruitment or GHA subscriptions. A deactivated or closed SA earns no salary.
+                    </p>
+                    {[
+                      { label: 'Monthly salary', val: saSalary, set: setSaSalary, money: true },
+                      { label: 'GHAs to recruit per month (when required)', val: saGhaTarget, set: setSaGhaTarget, money: false },
+                    ].map(function(f) {
+                      return (
+                        <div key={f.label} style={{ marginBottom: '10px' }}>
+                          <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: '600', color: '#374151', marginBottom: '4px' }}>{f.label}</label>
+                          <div style={{ position: 'relative' }}>
+                            {f.money && <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b', fontSize: '0.82rem', fontWeight: '600' }}>₦</span>}
+                            <input type='number' min='0' value={f.val} onChange={function(e) { f.set(e.target.value); }}
+                              style={{ width: '100%', padding: f.money ? '9px 10px 9px 26px' : '9px 10px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.86rem', boxSizing: 'border-box' }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button onClick={async function() {
+                      try {
+                        var token = localStorage.getItem('gh_token');
+                        var pairs = [['sa_salary', saSalary], ['sa_gha_recruit_target', saGhaTarget]];
+                        for (var i = 0; i < pairs.length; i++) {
+                          var n = parseFloat(pairs[i][1]);
+                          if (isNaN(n) || n < 0) throw new Error('Enter a valid number for every field');
+                          var res = await fetch(API_URL + '/api/admin/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                            body: JSON.stringify({ setting_key: pairs[i][0], setting_value: String(n) }),
+                          });
+                          if (!res.ok) throw new Error('Failed to save ' + pairs[i][0]);
+                        }
+                        setSettingsMsg('SA pay updated successfully');
+                        window.dispatchEvent(new CustomEvent('gethome-settings-changed'));
+                        setTimeout(function() { setSettingsMsg(''); }, 4500);
+                      } catch(err) { setSettingsMsg('Error: ' + err.message); }
+                    }} style={{ width: '100%', marginTop: '6px', padding: '11px', backgroundColor: '#0a2240', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '700', cursor: 'pointer', fontSize: '0.86rem' }}>
+                      Save SA Pay
+                    </button>
                   </div>
                 )}
 
@@ -14458,6 +14517,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
     { id: 'earnings', label: 'Earnings' },
     { id: 'inbox', label: 'Inbox' },
     { id: 'growth', label: 'Leads & Recruits' },
+    { id: 'role', label: 'My Role & Reports' },
     { id: 'profile', label: 'Profile' },
   ];
 
@@ -14695,6 +14755,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
 
         {/* ── OVERVIEW ── */}
         {saTab === 'growth' && <GrowthCRM token={token} role="SA" />}
+        {saTab === 'role' && <SaRolePanel token={token} />}
 
         {saTab === 'overview' && (function() {
           var overviewMonthLabel = new Date().toLocaleString('default', { month: 'long', year: 'numeric' });
