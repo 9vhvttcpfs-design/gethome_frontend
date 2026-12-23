@@ -5578,7 +5578,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   const [checkingAuth, setCheckingAuth]           = useState(true);
   const [sessionUser, setSessionUser]             = useState(null);
   const [actionMsg, setActionMsg]                 = useState('');
-  const [adminTab, setAdminTab]                   = useState('agents');
+  const [adminTab, setAdminTab]                   = useState('overview');
   const [mobileNavOpen, setMobileNavOpen]         = useState(false);
   const mobileNavRef                              = useRef(null);
   const [transactions, setTransactions]           = useState([]);
@@ -6551,6 +6551,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     fetchAllSAs();
     fetchAllGHAsAdmin();
     fetchAdminMessages();
+    fetchAgents(); fetchApprovedAgents(); fetchVerifications('pending'); // for the Overview counts
     const interval = setInterval(fetchVerifiedPendingAgents, 60000);
     const messagesInterval = setInterval(fetchAdminMessages, 30000);
     return () => { clearInterval(interval); clearInterval(messagesInterval); };
@@ -6884,13 +6885,14 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
   }
 
   var navItems = [
-    ['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
+    ['overview','Overview'],['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
     ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
   ];
   function switchTab(t) {
     setAdminTab(t);
+    if (t === 'overview') { fetchVerifications('pending'); fetchAdminMessages(); }
     if (t === 'transactions') fetchTransactions();
     if (t === 'listings') fetchListings();
     if (t === 'deposits') fetchDeposits();
@@ -6911,35 +6913,12 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     <div style={{ fontFamily: "'Inter','Segoe UI',system-ui,sans-serif", backgroundColor: '#f0f4f8', minHeight: 'calc(100vh - var(--sat) - var(--sab))' }}>
       <style>{`* { box-sizing: border-box; } ::-webkit-scrollbar { width: 5px; height: 5px; } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; } input:focus, select:focus, textarea:focus { outline: none !important; border-color: #22c55e !important; }`}</style>
 
-      {/* ── Stats bar ── */}
-      <div style={{ backgroundColor: '#fff', borderBottom: '1px solid #e2e8f0', padding: isMobile ? '12px 14px' : '14px 28px', overflowX: 'auto' }}>
-        <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, gap: '10px', flexWrap: 'wrap' }}>
-          {[
-            { label: 'Total Agents',     value: pendingAgents.length + approvedAgents.length + disapprovedAgents.length, iconBg: '#0a2240', icon: 'A' },
-            { label: 'Pending Agents',   value: pendingAgents.length,                          iconBg: '#f59e0b', icon: 'P' },
-            { label: 'Active Listings',  value: listings.filter(function(p){ return !p.is_sold; }).length, iconBg: '#22c55e', icon: 'L' },
-            { label: 'Properties Sold',  value: transactions.length,                           iconBg: '#ef4444', icon: 'S' },
-            { label: 'Pending Deposits', value: deposits.filter(function(d){ return !d.deposit_confirmed; }).length, iconBg: '#8b5cf6', icon: 'D' },
-            { label: 'Total GHAs',       value: allGHAsAdmin.length,                           iconBg: '#0d9488', icon: 'G' },
-            { label: 'Total SAs',        value: allSAs.length,                                 iconBg: '#1e40af', icon: 'SA' },
-          ].map(function(s) {
-            return (
-              <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#f8fafc', borderRadius: '12px', padding: '10px 14px', flex: '1 1 140px', border: '1px solid #e8edf5' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: s.iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '900', fontSize: '0.70rem', flexShrink: 0 }}>{s.icon}</div>
-                <div>
-                  <p style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#0a2240', lineHeight: 1.1 }}>{s.value}</p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '0.72rem', fontWeight: '600', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>{s.label}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Action banner */}
+      {/* Action toast */}
       {actionMsg && (
-        <div style={{ backgroundColor: actionMsg.startsWith('Error') ? '#fef2f2' : '#f0fff4', borderBottom: '1px solid ' + (actionMsg.startsWith('Error') ? '#fecaca' : '#86efac'), padding: '10px 28px' }}>
-          <p style={{ margin: 0, fontWeight: '600', fontSize: '0.84rem', color: actionMsg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{actionMsg}</p>
+        <div style={{ position: 'fixed', top: '16px', right: '16px', left: isMobile ? '16px' : 'auto', maxWidth: '380px', zIndex: 10000, backgroundColor: '#fff', borderRadius: '14px', padding: '12px 14px', boxShadow: '0 12px 32px rgba(10,34,64,0.22)', border: '1.5px solid ' + (actionMsg.startsWith('Error') ? '#fecaca' : '#86efac'), display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+          <span style={{ width: '26px', height: '26px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '0.9rem', backgroundColor: actionMsg.startsWith('Error') ? '#fef2f2' : '#f0fff4', color: actionMsg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{actionMsg.startsWith('Error') ? '!' : '✓'}</span>
+          <p style={{ margin: 0, flex: 1, fontWeight: '600', fontSize: '0.84rem', color: '#0a2240', lineHeight: 1.4 }}>{actionMsg}</p>
+          <button onClick={function() { setActionMsg(''); }} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem', lineHeight: 1, padding: 0 }}>✕</button>
         </div>
       )}
 
@@ -6977,16 +6956,33 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         {!isMobile && (
           <div style={{ width: '220px', flexShrink: 0, position: 'sticky', top: '20px' }}>
             <div style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '10px 8px', boxShadow: '0 2px 12px rgba(10,34,64,0.06)', border: '1px solid #e8edf5' }}>
-              {navItems.map(function([t, label]) {
-                var active = adminTab === t;
-                var badge = t === 'deposits' ? deposits.filter(function(d){ return !d.deposit_confirmed; }).length : t === 'agents' ? pendingAgents.length : t === 'inbox' ? messageUnread : 0;
+              {[
+                ['', ['overview']],
+                ['People', ['agents', 'gethome-agents', 'sa-management', 'gha-management', 'gha-referrals']],
+                ['Property', ['listings', 'transactions', 'deposits', 'inspections', 'inspection-fees', 'verifications']],
+                ['Money', ['earnings', 'staff-payments', 'monthly-history']],
+                ['Operations', ['services-mgmt', 'sa-reports', 'performance', 'outreach', 'inbox']],
+                ['System', ['settings']],
+              ].map(function(group) {
+                var items = navItems.filter(function(n) { return group[1].indexOf(n[0]) !== -1; });
+                var covered = items.length;
+                if (!covered) return null;
                 return (
-                  <div key={t} onClick={function(){ switchTab(t); }}
-                    style={{ padding: '10px 16px', borderRadius: '10px', cursor: 'pointer', fontSize: '0.84rem', fontWeight: '600', color: active ? '#fff' : '#64748b', backgroundColor: active ? '#0a2240' : 'transparent', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                    <span>{label}</span>
-                    {badge > 0 && (
-                      <span style={{ fontSize: '0.66rem', fontWeight: '800', backgroundColor: active ? 'rgba(255,255,255,0.25)' : '#f59e0b', color: '#fff', padding: '2px 7px', borderRadius: '12px', minWidth: '20px', textAlign: 'center' }}>{badge}</span>
-                    )}
+                  <div key={group[0] || 'top'} style={{ marginBottom: '6px' }}>
+                    {group[0] && <p style={{ margin: '10px 16px 4px', fontSize: '0.62rem', fontWeight: '800', letterSpacing: '0.09em', color: '#94a3b8', textTransform: 'uppercase' }}>{group[0]}</p>}
+                    {items.map(function([t, label]) {
+                      var active = adminTab === t;
+                      var badge = t === 'deposits' ? deposits.filter(function(d){ return !d.deposit_confirmed; }).length : t === 'agents' ? pendingAgents.length : t === 'inbox' ? messageUnread : 0;
+                      return (
+                        <div key={t} onClick={function(){ switchTab(t); }}
+                          style={{ padding: '9px 16px', borderRadius: '10px', cursor: 'pointer', fontSize: '0.84rem', fontWeight: '600', color: active ? '#fff' : '#475569', backgroundColor: active ? '#0a2240' : 'transparent', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                          <span>{label}</span>
+                          {badge > 0 && (
+                            <span style={{ fontSize: '0.66rem', fontWeight: '800', backgroundColor: active ? 'rgba(255,255,255,0.25)' : '#f59e0b', color: '#fff', padding: '2px 7px', borderRadius: '12px', minWidth: '20px', textAlign: 'center' }}>{badge}</span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -6997,6 +6993,66 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
         {/* ── Main content ── */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ backgroundColor: '#fff', borderRadius: '16px', padding: isMobile ? '16px' : '20px', boxShadow: '0 2px 12px rgba(10,34,64,0.06)', border: '1px solid #e8edf5' }}>
+
+            {/* ── OVERVIEW ── */}
+            {adminTab === 'overview' && (function() {
+              var pendingDeps = deposits.filter(function(d){ return !d.deposit_confirmed; }).length;
+              var pendingVerifs = verifFilter === 'pending' ? (verifRows || []).filter(function(v){ return v.status === 'pending'; }).length : 0;
+              var attention = [
+                { label: 'Agents awaiting approval', n: pendingAgents.length, tab: 'agents', color: '#f59e0b' },
+                { label: 'Deposits to confirm', n: pendingDeps, tab: 'deposits', color: '#8b5cf6' },
+                { label: 'Listing verifications to review', n: pendingVerifs, tab: 'verifications', color: '#0d9488' },
+                { label: 'Unread messages', n: messageUnread, tab: 'inbox', color: '#ef4444' },
+              ];
+              var totalAttention = attention.reduce(function(t, x) { return t + (x.n || 0); }, 0);
+              var tiles = [
+                { label: 'Total agents', value: pendingAgents.length + approvedAgents.length + disapprovedAgents.length, icon: '👥', tab: 'agents' },
+                { label: 'Active listings', value: listings.filter(function(p){ return !p.is_sold; }).length, icon: '🏠', tab: 'listings' },
+                { label: 'Properties sold', value: transactions.length, icon: '🤝', tab: 'transactions' },
+                { label: 'GHAs', value: allGHAsAdmin.length, icon: '🧭', tab: 'gha-management' },
+                { label: 'Service agents', value: allSAs.length, icon: '🗺️', tab: 'sa-management' },
+                { label: 'Pending agents', value: pendingAgents.length, icon: '📝', tab: 'agents' },
+              ];
+              return (
+                <div>
+                  <div style={{ background: 'linear-gradient(135deg, #0a2240 0%, #0d3060 60%, #166534 140%)', borderRadius: '18px', padding: isMobile ? '18px' : '24px 28px', marginBottom: '18px', color: '#fff', boxShadow: '0 8px 24px rgba(10,34,64,0.18)' }}>
+                    <p style={{ margin: '0 0 4px 0', fontSize: '0.7rem', letterSpacing: '0.08em', fontWeight: '700', color: 'rgba(255,255,255,0.65)' }}>{new Date().toLocaleDateString('default', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}</p>
+                    <p style={{ margin: 0, fontSize: isMobile ? '1.4rem' : '1.8rem', fontWeight: '900', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{totalAttention > 0 ? totalAttention + ' item' + (totalAttention === 1 ? '' : 's') + ' need your attention' : 'You are all caught up'}</p>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }}>
+                      {[['Staff payments', 'staff-payments'], ['Earnings', 'earnings'], ['Monthly history', 'monthly-history'], ['Settings', 'settings']].map(function(a) {
+                        return <button key={a[1]} onClick={function(){ switchTab(a[1]); }} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.1)', color: '#fff', fontWeight: '700', fontSize: '0.76rem', cursor: 'pointer' }}>{a[0]}</button>;
+                      })}
+                    </div>
+                  </div>
+
+                  <h3 style={{ margin: '0 0 10px 0', color: '#0a2240', fontSize: '0.94rem', fontWeight: '800' }}>Needs attention</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)', gap: '10px', marginBottom: '22px' }}>
+                    {attention.map(function(x) {
+                      return (
+                        <div key={x.label} onClick={function(){ switchTab(x.tab); }} style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#fff', borderRadius: '14px', padding: '12px 16px', border: '1px solid #e8edf5', cursor: 'pointer' }}>
+                          <span style={{ minWidth: '36px', height: '36px', borderRadius: '10px', backgroundColor: x.n > 0 ? x.color : '#e2e8f0', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '0.9rem' }}>{x.n || 0}</span>
+                          <span style={{ flex: 1, fontSize: '0.84rem', fontWeight: '700', color: '#0a2240' }}>{x.label}</span>
+                          <span style={{ color: '#94a3b8' }}>›</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <h3 style={{ margin: '0 0 10px 0', color: '#0a2240', fontSize: '0.94rem', fontWeight: '800' }}>Platform at a glance</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)', gap: '10px' }}>
+                    {tiles.map(function(t) {
+                      return (
+                        <div key={t.label} onClick={function(){ switchTab(t.tab); }} style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '16px 18px', border: '1px solid #e8edf5', cursor: 'pointer', position: 'relative', boxShadow: '0 2px 10px rgba(10,34,64,0.04)' }}>
+                          <span style={{ position: 'absolute', top: '12px', right: '14px', width: '32px', height: '32px', borderRadius: '10px', backgroundColor: '#0a224012', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.95rem' }}>{t.icon}</span>
+                          <p style={{ margin: '0 0 4px 0', fontSize: isMobile ? '1.5rem' : '1.9rem', fontWeight: '900', color: '#0a2240', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{t.value}</p>
+                          <p style={{ margin: 0, fontSize: '0.66rem', fontWeight: '700', letterSpacing: '0.07em', color: '#94a3b8', textTransform: 'uppercase' }}>{t.label}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* ── AGENTS ── */}
             {adminTab === 'agents' && (function() {
