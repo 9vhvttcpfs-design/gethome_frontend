@@ -12175,6 +12175,14 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
     if (ghaTab === 'earnings' || ghaTab === 'overview') fetchGHAOverview();
   }, [ghaTab]);
   const [ghaSalaryInfo, setGhaSalaryInfo] = useState(null);
+  const [ghaRefreshing, setGhaRefreshing] = useState(false);
+  const refreshGHA = async function() {
+    if (ghaRefreshing) return;
+    setGhaRefreshing(true);
+    try { await Promise.all([fetchGHAOverview(true), fetchGhaSalaryInfo(), fetchAgents(true), fetchGHAEarningsOverview()]); }
+    catch (e) { console.error('GHA refresh error:', e.message); }
+    finally { setGhaRefreshing(false); }
+  };
   const fetchGhaSalaryInfo = async function() {
     try {
       var tkn = localStorage.getItem('gh_staff_token');
@@ -12378,7 +12386,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
             )}
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '24px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '4px', marginBottom: '24px', flexWrap: 'wrap', backgroundColor: '#fff', padding: '6px', borderRadius: '14px', border: '1px solid #e2e8f0', boxShadow: '0 2px 10px rgba(10,34,64,0.05)' }}>
             {ghaTabs.map(function(tab) {
               var t = tab.id, label = tab.label;
               var active = ghaTab === t;
@@ -12407,15 +12415,53 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', margin: '0 0 20px 0' }}>
               <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Overview</h2>
-              <button onClick={function() { fetchGHAOverview(); }}
-                style={{ backgroundColor: 'transparent', border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '5px 10px', fontSize: '0.72rem', color: '#64748b', cursor: 'pointer' }}>
-                🔄 Refresh
+              <button onClick={refreshGHA} disabled={ghaRefreshing}
+                style={{ backgroundColor: 'transparent', border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '5px 10px', fontSize: '0.72rem', color: '#64748b', cursor: ghaRefreshing ? 'default' : 'pointer', opacity: ghaRefreshing ? 0.6 : 1 }}>
+                {ghaRefreshing ? '⏳ Refreshing…' : '🔄 Refresh'}
               </button>
             </div>
             {overviewLoading ? (
               <div style={{ textAlign: 'center', padding: '40px' }}><p style={{ color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>Loading...</p></div>
             ) : (
               <div>
+                {/* Hero: this month's pay */}
+                {(function() {
+                  var si = ghaSalaryInfo || {};
+                  var onboarded = si.qualified_agents != null ? si.qualified_agents : 0;
+                  var tgt = parseInt(si.monthly_target) || 0;
+                  var total = si.total_for_payment != null ? si.total_for_payment : ((si.salary_due || 0) + (si.commission_unpaid || 0));
+                  var monthLabel = new Date().toLocaleString('default', { month: 'long', year: 'numeric' }).toUpperCase();
+                  return (
+                    <div style={{ background: 'linear-gradient(135deg, #0a2240 0%, #0d3060 60%, #166534 140%)', borderRadius: '18px', padding: isMobile ? '18px' : '24px 28px', marginBottom: '18px', color: '#fff', boxShadow: '0 8px 24px rgba(10,34,64,0.18)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px' }}>
+                        <div>
+                          <p style={{ margin: '0 0 4px 0', fontSize: '0.7rem', letterSpacing: '0.08em', fontWeight: '700', color: 'rgba(255,255,255,0.65)' }}>{monthLabel} · TOTAL FOR PAYMENT</p>
+                          <p style={{ margin: 0, fontSize: isMobile ? '1.6rem' : '2rem', fontWeight: '900', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>₦{Number(total).toLocaleString()}</p>
+                          <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: 'rgba(255,255,255,0.7)' }}>Salary + bonus + subscription commission</p>
+                        </div>
+                        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                          {[
+                            [si.is_first_month ? 'First-month target' : 'Onboarded', onboarded + (tgt > 0 ? ' / ' + tgt : '')],
+                            ['Salary + bonus due', '₦' + Number(si.salary_due || 0).toLocaleString()],
+                            ['Commission', '₦' + Number(si.commission_unpaid || 0).toLocaleString()],
+                          ].map(function(x) {
+                            return (
+                              <div key={x[0]} style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: '12px', padding: '10px 14px', minWidth: '110px' }}>
+                                <p style={{ margin: 0, fontSize: '0.62rem', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.65)', fontWeight: '700' }}>{x[0].toUpperCase()}</p>
+                                <p style={{ margin: '2px 0 0 0', fontSize: '1rem', fontWeight: '800' }}>{x[1]}</p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }}>
+                        {[['My agents', 'agents'], ['Inspections', 'inspections'], ['Leads & recruits', 'growth'], ['Monthly history', 'monthly-history']].map(function(a) {
+                          return <button key={a[1]} onClick={function(){ setGhaTab(a[1]); }} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.1)', color: '#fff', fontWeight: '700', fontSize: '0.76rem', cursor: 'pointer' }}>{a[0]}</button>;
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
                 <VerificationEarnings />
 
                 {/* Monthly target + salary progress */}
@@ -12446,20 +12492,6 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                           + 'This month: basic salary ₦' + (si.basic_salary != null ? si.basic_salary : si.full_salary || 0).toLocaleString() + ' + ₦' + (si.recruit_bonus_each || 0).toLocaleString() + ' for each onboarded agent (₦' + (si.recruit_bonus || 0).toLocaleString() + ' so far), plus your commission.'
                           + (si.is_first_month && !si.target_met ? ' Reaching the first-month target is required to stay in the programme.' : '')}
                       </p>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', margin: '12px 0 0 0' }}>
-                        {[
-                          { l: 'SALARY + BONUS DUE', v: si.salary_due || 0 },
-                          { l: 'SUBSCRIPTION COMMISSION' + (si.commission_agents ? ' (' + si.commission_agents + ' agent' + (si.commission_agents === 1 ? '' : 's') + ')' : ''), v: si.commission_unpaid || 0 },
-                          { l: 'TOTAL FOR PAYMENT', v: si.total_for_payment != null ? si.total_for_payment : (si.salary_due || 0) + (si.commission_unpaid || 0), strong: true },
-                        ].map(function(x) {
-                          return (
-                            <div key={x.l} style={{ backgroundColor: x.strong ? '#0a2240' : '#f8fafc', borderRadius: '10px', padding: '10px 12px' }}>
-                              <p style={{ margin: '0 0 3px 0', fontSize: '0.58rem', fontWeight: '700', letterSpacing: '0.05em', color: x.strong ? 'rgba(255,255,255,0.7)' : '#64748b' }}>{x.l}</p>
-                              <p style={{ margin: 0, fontSize: '0.98rem', fontWeight: '900', color: x.strong ? '#fff' : '#0a2240' }}>₦{Number(x.v).toLocaleString()}</p>
-                            </div>
-                          );
-                        })}
-                      </div>
                       {si.salary_paid > 0 && (
                         <p style={{ margin: '6px 0 0 0', fontSize: '0.74rem', color: '#166534', fontWeight: '600' }}>Salary paid so far this month: ₦{si.salary_paid.toLocaleString()}</p>
                       )}
@@ -12487,37 +12519,20 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
                   </div>
                 </div>
 
-                {/* Referral link */}
-                {(function() {
-                  var refCode = ghaProfile?.gha_code || staffUser?.gha_code || staffUser?.code;
-                  if (!refCode) return null;
-                  var refUrl = 'https://trygethome.online?ref=' + refCode;
-                  return (
-                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '12px 16px', margin: '16px 0' }}>
-                      <div style={{ fontSize: '0.78rem', color: '#166534', fontWeight: '700', marginBottom: '6px' }}>📣 Your Referral Link</div>
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.80rem', color: '#0a2240', fontFamily: 'monospace', background: '#fff', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', flex: 1, wordBreak: 'break-all' }}>{refUrl}</span>
-                        <button onClick={function() { navigator.clipboard.writeText(refUrl); setCopySuccess(true); setTimeout(function() { setCopySuccess(false); }, 2000); }}
-                          style={{ padding: '6px 12px', background: copySuccess ? '#27ae60' : '#0a2240', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                          {copySuccess ? '✓ Copied!' : 'Copy'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
 
                 {/* Stat cards */}
                 <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
                   {[
-                    { label: 'TOTAL AGENTS',     value: ghaOverview.total_agents || 0,        borderColor: '#0a2240' },
-                    { label: 'ACTIVE SUBS',      value: ghaOverview.active_subscriptions || 0, borderColor: '#27ae60' },
-                    { label: 'EXPIRED',          value: ghaOverview.expired_subscriptions || 0, borderColor: '#ef4444' },
-                    { label: 'FREE',             value: ghaOverview.free_agents || 0,          borderColor: '#64748b' },
-                    { label: 'INSPECTIONS DONE', value: ghaOverview.confirmed_inspections || ghaOverview.inspections_done || ghaOverview.inspection_count || 0, borderColor: '#0d9488' },
-                    { label: 'RATING',           value: ghaOverview.average_rating || '—',     borderColor: '#f59e0b' },
+                    { label: 'TOTAL AGENTS',     value: ghaOverview.total_agents || 0,        borderColor: '#0a2240', icon: '👥' },
+                    { label: 'ACTIVE SUBS',      value: ghaOverview.active_subscriptions || 0, borderColor: '#27ae60', icon: '✅' },
+                    { label: 'EXPIRED',          value: ghaOverview.expired_subscriptions || 0, borderColor: '#ef4444', icon: '⌛' },
+                    { label: 'FREE',             value: ghaOverview.free_agents || 0,          borderColor: '#64748b', icon: '🆓' },
+                    { label: 'INSPECTIONS DONE', value: ghaOverview.confirmed_inspections || ghaOverview.inspections_done || ghaOverview.inspection_count || 0, borderColor: '#0d9488', icon: '🔍' },
+                    { label: 'RATING',           value: ghaOverview.average_rating || '—',     borderColor: '#f59e0b', icon: '⭐' },
                   ].map(function(s) {
                     return (
-                      <div key={s.label} style={{ ...cardSt, padding: '18px 20px', borderLeft: '4px solid ' + s.borderColor, flex: '1 1 140px' }}>
+                      <div key={s.label} style={{ ...cardSt, padding: '16px 18px', borderRadius: '16px', flex: '1 1 140px', position: 'relative' }}>
+                        <span style={{ position: 'absolute', top: '12px', right: '14px', width: '32px', height: '32px', borderRadius: '10px', backgroundColor: s.borderColor + '14', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.95rem' }}>{s.icon}</span>
                         <p style={{ fontSize: isMobile ? '1.6rem' : '2rem', fontWeight: '900', color: '#0a2240', margin: '0 0 6px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{s.value}</p>
                         <p style={{ fontSize: '0.66rem', color: '#94a3b8', margin: 0, fontWeight: '700', letterSpacing: '0.07em', textTransform: 'uppercase', fontFamily: "'Inter', sans-serif" }}>{s.label}</p>
                       </div>
@@ -13868,6 +13883,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
   const [pendingAgents, setPendingAgents]           = useState([]);
   const [ghaInspectionAgents, setGhaInspectionAgents] = useState([]);
   const [saRefreshing, setSaRefreshing] = useState(false);
+  const [saRefCopied, setSaRefCopied] = useState(false);
   const [saSalaryInfo, setSaSalaryInfo] = useState(null);
   const fetchSaSalary = function() {
     fetch(API_URL + '/api/sa/salary-progress', { headers: { Authorization: 'Bearer ' + (localStorage.getItem('gh_staff_token') || '') } })
@@ -14798,6 +14814,29 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                 })}
               </div>
             </div>
+            {(function() {
+              var refCode = staffUser.code || staffUser.sa_code || staffUser.staff_code;
+              if (!refCode) return null;
+              var refUrl = 'https://trygethome.online/?ref=' + refCode;
+              var waText = 'Looking to buy, rent or book a property? Find verified listings and trusted agents on GetHome: ' + refUrl;
+              return (
+                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '16px', padding: '14px 18px', marginBottom: '18px' }}>
+                  <div style={{ fontSize: '0.8rem', color: '#166534', fontWeight: '800', marginBottom: '2px' }}>📣 Customer referral link</div>
+                  <div style={{ fontSize: '0.72rem', color: '#4b7a5a', marginBottom: '8px' }}>Customers who arrive through this link and enquire become your leads.</div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.8rem', color: '#0a2240', fontFamily: 'monospace', background: '#fff', padding: '7px 10px', borderRadius: '8px', border: '1px solid #e2e8f0', flex: 1, minWidth: '180px', wordBreak: 'break-all' }}>{refUrl}</span>
+                    <button onClick={function() { try { navigator.clipboard.writeText(refUrl); } catch(e) {} setSaRefCopied(true); setTimeout(function() { setSaRefCopied(false); }, 2000); }}
+                      style={{ padding: '7px 14px', background: saRefCopied ? '#27ae60' : '#0a2240', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                      {saRefCopied ? '✓ Copied!' : 'Copy'}
+                    </button>
+                    <button onClick={function() { window.open('https://wa.me/?text=' + encodeURIComponent(waText), '_blank'); }}
+                      style={{ padding: '7px 14px', background: '#25D366', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.78rem', fontWeight: '700', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                      WhatsApp
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
               {[
                 { label: 'TOTAL AGENTS',           value: saOverview.total_agents || 0,                             borderColor: '#0a2240', icon: '👥' },
