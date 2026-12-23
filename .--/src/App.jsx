@@ -18183,6 +18183,11 @@ function AppContent() {
         .gh-footer-link:hover { color: #fff !important; }
         .gh-footer-contact:hover { color: rgba(255,255,255,0.9) !important; }
         .gh-footer-legal:hover { color: rgba(255,255,255,0.9) !important; }
+        .gh-fhead { color: rgba(255,255,255,0.85); font-size: 0.75rem; font-weight: 700; margin: 0 0 8px 0; text-transform: uppercase; letter-spacing: 0.08em; font-family: 'Inter', sans-serif; }
+        .gh-flink { display: flex; align-items: center; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 10px; margin: 0 0 2px -10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.6); font-size: 0.86rem; font-family: 'Inter', sans-serif; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: rgba(34,197,94,0.25); touch-action: manipulation; transition: background 0.15s, color 0.15s; }
+        .gh-flink:hover, .gh-flink:active { background: rgba(255,255,255,0.07); color: #fff; }
+        .gh-flegal { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.5); font-size: 0.78rem; font-family: 'Inter', sans-serif; cursor: pointer; text-decoration: underline; touch-action: manipulation; }
+        .gh-flegal:hover, .gh-flegal:active { background: rgba(255,255,255,0.07); color: #fff; }
       `}</style>
       {selectedProperty && <PricingModal property={selectedProperty} onClose={function(){ setSelectedProperty(null); }} onBlockAgent={function(agentId){ setBlockedAgents(function(prev) { return prev.includes(agentId) ? prev : [...prev, agentId]; }); setSelectedProperty(null); }} user={user} onUserChange={function(u){ setUser(u); localStorage.setItem('gh_user', JSON.stringify(u)); }} globalSettings={globalSettings} />}
       {footerModal && <LegalModal type={footerModal} onClose={function(){ setFooterModal(null); }} onAccept={footerModal === 'about' ? undefined : function(){ setFooterModal(null); }} />}
@@ -19269,8 +19274,8 @@ function AppContent() {
       {/* Footer starts here */}
       <footer style={{ background: 'linear-gradient(170deg, #0b1e35 0%, #060f1e 100%)', color: 'rgba(255,255,255,0.65)', marginTop: 'auto', borderTop: '1px solid rgba(255,255,255,0.07)' }}>
         <div style={{ padding: isMobile ? '36px 4% 28px' : '60px 5% 40px', maxWidth: '1400px', margin: '0 auto' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr 1fr 1.2fr', gap: isMobile ? '28px' : '40px', marginBottom: '40px' }}>
-            <div>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '2fr 1fr 1fr 1.2fr', gap: isMobile ? '24px 16px' : '40px', marginBottom: '32px' }}>
+            <div style={isMobile ? { gridColumn: '1 / -1' } : undefined}>
               <h3 style={{ color: '#fff', fontSize: isMobile ? '1.5rem' : '1.7rem', fontWeight: '800', margin: '0 0 12px 0', fontFamily: "'Plus Jakarta Sans', sans-serif", letterSpacing: '-0.8px' }}>Get<span style={{ color: '#22c55e' }}>Home</span></h3>
               <p style={{ fontSize: isMobile ? '0.78rem' : '0.82rem', lineHeight: '1.75', color: 'rgba(255,255,255,0.48)', margin: '0 0 18px 0', maxWidth: '300px', fontFamily: "'Inter', sans-serif" }}>Verified real estate marketplace across Africa. Every payment through GetHome is held in escrow until you verify and approve.</p>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -19284,39 +19289,33 @@ function AppContent() {
               </div>
             </div>
             <div>
-              <h4 style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.75rem', fontWeight: '700', margin: '0 0 14px 0', textTransform: 'uppercase', letterSpacing: '0.08em', fontFamily: "'Inter', sans-serif" }}>Quick Links</h4>
-              {[['rent','For Rent'],['sale','For Sale'],['shortlet','Shortlets'],['services','Services'],['agent','Agent Portal']].map(function([tab, label]){ return <button key={tab} onClick={function(){ navigateTab(tab); }} className="gh-footer-link" style={{ display: 'block', background: 'none', border: 'none', color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', cursor: 'pointer', textAlign: 'left', padding: '4px 0', marginBottom: '2px', fontFamily: "'Inter', sans-serif" }}>{label}</button>; })}
-              <button onClick={function(){ setShowStaffLogin(true); }} className="gh-footer-link" style={{ display: 'block', background: 'none', border: 'none', color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', cursor: 'pointer', textAlign: 'left', padding: '4px 0', marginBottom: '2px', fontFamily: "'Inter', sans-serif" }}>Staff Login</button>
-              <p
-                onClick={function() {
-                  window.open('https://wa.me/' + formatWhatsAppNumber(globalSettings?.payment_whatsapp) + '?text=' + encodeURIComponent('Hello GetHome, I am interested in working with your team. Please send me more information.'), '_blank');
-                }}
-                style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.80rem', cursor: 'pointer', margin: '4px 0' }}
-                onMouseEnter={function(e) { e.target.style.color = '#27ae60'; }}
-                onMouseLeave={function(e) { e.target.style.color = 'rgba(255,255,255,0.7)'; }}>
-                Work With Us
-              </p>
+              <h4 className="gh-fhead">Quick Links</h4>
+              {[['rent','For Rent'],['sale','For Sale'],['shortlet','Shortlets'],['services','Services'],['agent','Agent Portal']].map(function([tab, label]){ return <button key={tab} type="button" onClick={function(){ navigateTab(tab); }} className="gh-flink">{label}</button>; })}
+              <button type="button" onClick={function(){ setShowStaffLogin(true); }} className="gh-flink">Staff Login</button>
+              <button type="button" onClick={function() {
+                window.open('https://wa.me/' + formatWhatsAppNumber(globalSettings?.payment_whatsapp) + '?text=' + encodeURIComponent('Hello GetHome, I am interested in working with your team. Please send me more information.'), '_blank');
+              }} className="gh-flink">Work With Us</button>
             </div>
             <div>
-              <h4 style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.75rem', fontWeight: '700', margin: '0 0 14px 0', textTransform: 'uppercase', letterSpacing: '0.08em', fontFamily: "'Inter', sans-serif" }}>Services</h4>
-              {['Escrow Protection','Proxy Inspection','Deep Cleaning','Relocation & Haulage'].map(function(s){ return <p key={s} style={{ color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', margin: '0 0 6px 0', fontFamily: "'Inter', sans-serif" }}>{s}</p>; })}
-              <button onClick={function(){ try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-footer-link" style={{ display: 'block', background: 'none', border: 'none', color: '#27ae60', fontSize: '0.80rem', fontWeight: '700', cursor: 'pointer', textAlign: 'left', padding: '0', margin: '0 0 6px 0', fontFamily: "'Inter', sans-serif" }}>Become a service provider</button>
-              <a href={footerLoanUrl} target="_blank" rel="noopener noreferrer" className="gh-footer-contact" style={{ display: 'block', color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', margin: '0 0 5px 0', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>Property Loans</a>
+              <h4 className="gh-fhead">Services</h4>
+              {['Escrow Protection','Proxy Inspection','Deep Cleaning','Relocation & Haulage'].map(function(s){ return <button key={s} type="button" onClick={function(){ navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-flink">{s}</button>; })}
+              <button type="button" onClick={function(){ try { window.sessionStorage.setItem('gh_svc_register', 'provider'); } catch (e) {} navigateTab('services'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="gh-flink" style={{ color: '#27ae60', fontWeight: '700' }}>Become a service provider</button>
+              <a href={footerLoanUrl} target="_blank" rel="noopener noreferrer" className="gh-flink">Property Loans</a>
             </div>
-            <div>
-              <h4 style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.75rem', fontWeight: '700', margin: '0 0 14px 0', textTransform: 'uppercase', letterSpacing: '0.08em', fontFamily: "'Inter', sans-serif" }}>Contact</h4>
-              <a href="mailto:gethome.realest@gmail.com" className="gh-footer-contact" style={{ color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', margin: '0 0 8px 0', display: 'block', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>gethome.realest@gmail.com</a>
-              <a href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noopener noreferrer" className="gh-footer-contact" style={{ color: 'rgba(255,255,255,0.52)', fontSize: '0.80rem', textDecoration: 'none', display: 'block', marginBottom: '8px', fontFamily: "'Inter', sans-serif" }}>{'+' + (globalSettings?.payment_whatsapp || '2349130649368')}</a>
-              <div style={{ marginTop: '14px', display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: '8px', padding: '6px 12px' }}>
+            <div style={isMobile ? { gridColumn: '1 / -1' } : undefined}>
+              <h4 className="gh-fhead">Contact</h4>
+              <a href="mailto:gethome.realest@gmail.com" className="gh-flink">gethome.realest@gmail.com</a>
+              <a href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noopener noreferrer" className="gh-flink">{'+' + (globalSettings?.payment_whatsapp || '2349130649368')}</a>
+              <div style={{ marginTop: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: '8px', padding: '6px 12px' }}>
                 <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#22c55e' }} />
                 <span style={{ color: '#4ade80', fontSize: '0.72rem', fontWeight: '600', fontFamily: "'Inter', sans-serif" }}>All services online</span>
               </div>
             </div>
           </div>
-          <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: '22px', display: 'flex', justifyContent: isMobile ? 'center' : 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', flexDirection: isMobile ? 'column' : 'row' }}>
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: '18px', display: 'flex', justifyContent: isMobile ? 'center' : 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px 12px', flexDirection: isMobile ? 'column' : 'row' }}>
             <p style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.32)', margin: 0, fontFamily: "'Inter', sans-serif" }}>&copy; {new Date().getFullYear()} GetHome. All rights reserved.</p>
-            <div style={{ display: 'flex', gap: '20px' }}>
-              {[{ label: 'About Us', type: 'about' }, { label: 'Privacy Policy', type: 'privacy' }, { label: 'Terms of Service', type: 'terms' }, { label: 'Agent Agreement', type: 'agent' }].map(function(link){ return <span key={link.label} onClick={function(){ if (link.type === 'privacy') { window.location.href = '/privacy'; } else { setFooterModal(link.type); } }} className="gh-footer-legal" style={{ fontSize: '0.73rem', color: 'rgba(255,255,255,0.42)', cursor: 'pointer', textDecoration: 'underline', fontFamily: "'Inter', sans-serif" }}>{link.label}</span>; })}
+            <div style={{ display: 'flex', gap: '2px 6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {[{ label: 'About Us', type: 'about' }, { label: 'Privacy Policy', type: 'privacy' }, { label: 'Terms of Service', type: 'terms' }, { label: 'Agent Agreement', type: 'agent' }].map(function(link){ return <button key={link.label} type="button" onClick={function(){ if (link.type === 'privacy') { window.location.href = '/privacy'; } else { setFooterModal(link.type); } }} className="gh-flegal">{link.label}</button>; })}
             </div>
           </div>
         </div>
