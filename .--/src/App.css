@@ -329,3 +329,10 @@ textarea { resize: vertical; }
     min-width: 100% !important;
   }
 }
+
+/* ── Summary tiles (StatTiles) ───────────────────────── */
+@media (min-width: 720px) {
+  .gh-tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .gh-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+.gh-tiles button:hover { transform: translateY(-1px); }

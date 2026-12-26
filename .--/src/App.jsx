@@ -9,6 +9,8 @@ import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
 import { SaRolePanel, AdminSaReports, SaReferralLinks, useGhaWatch, GhaWatch, GhaChallenges, SaOpenChallenges, AdminChallenges } from './features/sa/SaRole';
 import AdminLeads from './features/growth/AdminLeads';
+import PageTitle from './features/ui/PageTitle';
+import StatTiles from './features/ui/StatTiles';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
 import ServicesApp from './features/services/ServicesApp';
@@ -7076,30 +7078,18 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Agents</h2>
+                    <PageTitle title="Agents" margin={0} />
                     <button onClick={function(){ fetchAgents(); fetchApprovedAgents(); }} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                   </div>
                   <ConfirmEmailTool />
                   <input type="text" value={agentSearch} onChange={function(e){ setAgentSearch(e.target.value); }}
                     placeholder="Search by name, email or phone…"
                     style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: '0.86rem', marginBottom: '12px', color: '#0a2240', fontFamily: "'Inter', sans-serif" }} />
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
-                    <button onClick={function(){ setAgentSubTab('pending'); }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '6px 14px', borderRadius: '9px', border: '1.5px solid ' + (agentSubTab === 'pending' ? '#0a2240' : '#e2e8f0'), backgroundColor: agentSubTab === 'pending' ? '#0a2240' : '#fff', color: agentSubTab === 'pending' ? '#fff' : '#64748b', fontWeight: '700', fontSize: '0.8rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
-                      Pending Review
-                      <span style={{ backgroundColor: '#f59e0b', color: '#fff', borderRadius: '20px', padding: '1px 8px', fontSize: '0.7rem', fontWeight: '800' }}>{pendingAgents.length}</span>
-                    </button>
-                    <button onClick={function(){ setAgentSubTab('approved'); }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '6px 14px', borderRadius: '9px', border: '1.5px solid ' + (agentSubTab === 'approved' ? '#0a2240' : '#e2e8f0'), backgroundColor: agentSubTab === 'approved' ? '#0a2240' : '#fff', color: agentSubTab === 'approved' ? '#fff' : '#64748b', fontWeight: '700', fontSize: '0.8rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
-                      Approved
-                      <span style={{ backgroundColor: '#22c55e', color: '#fff', borderRadius: '20px', padding: '1px 8px', fontSize: '0.7rem', fontWeight: '800' }}>{approvedAgents.length}</span>
-                    </button>
-                    <button onClick={function(){ setAgentSubTab('rejected'); }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '6px 14px', borderRadius: '9px', border: '1.5px solid ' + (agentSubTab === 'rejected' ? '#0a2240' : '#e2e8f0'), backgroundColor: agentSubTab === 'rejected' ? '#0a2240' : '#fff', color: agentSubTab === 'rejected' ? '#fff' : '#64748b', fontWeight: '700', fontSize: '0.8rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
-                      Rejected
-                      <span style={{ backgroundColor: '#ef4444', color: '#fff', borderRadius: '20px', padding: '1px 8px', fontSize: '0.7rem', fontWeight: '800' }}>{rejectedAgents.length}</span>
-                    </button>
-                  </div>
+                    <StatTiles active={agentSubTab} onSelect={setAgentSubTab} items={[
+                      { key: 'pending', label: 'Pending review', count: pendingAgents.length, color: '#f59e0b', icon: '⏳' },
+                      { key: 'approved', label: 'Approved', count: approvedAgents.length, color: '#22c55e', icon: '✅' },
+                      { key: 'rejected', label: 'Rejected', count: rejectedAgents.length, color: '#ef4444', icon: '✕' },
+                    ]} />
                   {loading ? (
                     <div style={{ textAlign: 'center', padding: '30px' }}><p style={{ color: '#94a3b8', fontSize: '0.84rem' }}>Loading…</p></div>
                   ) : filtered.length === 0 ? (
@@ -7390,7 +7380,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>Listings</h2>
+                    <PageTitle title="Listings" margin={0} />
                     <button onClick={function(){ listingsSubTab === 'commission' ? fetchCommissionListings() : fetchListings(); }} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                   </div>
                   <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
@@ -7604,7 +7594,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {adminTab === 'transactions' && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                  <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>Transactions</h2>
+                  <PageTitle title="Transactions" margin={0} />
                   <button onClick={fetchTransactions} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                 </div>
                 {txLoading ? (
@@ -7791,7 +7781,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 <div>
                   {/* Header */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>Inspections</h2>
+                    <PageTitle title="Inspections" margin={0} />
                     <button onClick={fetchAdminInspections} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                   </div>
 
@@ -8111,7 +8101,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 : 0;
               return (
                 <div>
-                  <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Inspection Fees</h2>
+                  <PageTitle title="Inspection Fees" margin={'0 0 16px 0'} />
 
                   {/* Summary stats row */}
                   <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: '10px', marginBottom: '18px' }}>
@@ -8197,7 +8187,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {adminTab === 'sa-management' && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>SA Management</h2>
+                  <PageTitle title="SA Management" margin={0} />
                   <button onClick={function(){ fetchAllSAs(); fetchAllGHAsAdmin(); }} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                 </div>
                 {saMsg && (
@@ -8549,7 +8539,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {adminTab === 'gha-management' && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>GHA Management</h2>
+                  <PageTitle title="GHA Management" margin={0} />
                   <button onClick={function(){ fetchAllGHAsAdmin(); fetchAllSAs(); }} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                 </div>
                 {ghaAdminMsg && (
@@ -8949,7 +8939,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {/* ── EARNINGS ── */}
             {adminTab === 'earnings' && (
               <div>
-                <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: '0 0 16px 0' }}>Earnings</h2>
+                <PageTitle title="Earnings" margin={'0 0 16px 0'} />
 
                 {/* Month selector + refresh */}
                 <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', alignItems: 'center' }}>
@@ -9091,7 +9081,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0 }}>Staff Payments</h2>
+                    <PageTitle title="Staff Payments" margin={0} />
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <input type="month" value={staffPaymentsMonth} onChange={function(e){ setStaffPaymentsMonth(e.target.value); setGhaPaymentsMonth(e.target.value); fetchStaffPayments(e.target.value); }} style={{ padding: '7px 10px', border: '1.5px solid #e2e8f0', borderRadius: '8px', fontSize: '0.82rem', color: '#0a2240' }} />
                       <button onClick={function(){ fetchStaffPayments(staffPaymentsMonth); }} style={{ padding: '7px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
@@ -9227,23 +9217,18 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                   )}
 
                   {/* GHA / SA toggle */}
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-                    {[
-                      { key: 'gha', label: 'GHA Payments' },
-                      { key: 'sa', label: 'SA Payments' },
-                    ].map(function(t) {
-                      return (
-                        <button key={t.key} onClick={function() { setStaffPayTab(t.key); }}
-                          style={{ flex: 1, padding: '10px', border: 'none', borderRadius: '10px', cursor: 'pointer', fontWeight: '800', fontSize: '0.82rem',
-                            backgroundColor: staffPayTab === t.key ? '#0a2240' : '#f1f5f9',
-                            color: staffPayTab === t.key ? '#fff' : '#64748b' }}>
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+{(function() {
+  var ghaDue = (ghaStaffPayments || []).reduce(function(n, g) { return n + parseFloat(g.unpaid_commission || 0) + ((!g.inspection_paid && g.inspection_payment) ? parseFloat(g.inspection_payment) : 0) + parseFloat(g.salary_due || 0); }, 0);
+  var saDue = (saStaffPayments || []).reduce(function(n, x) { return n + parseFloat(x.total_due || 0); }, 0);
+  return (
+    <StatTiles active={staffPayTab} onSelect={setStaffPayTab} items={[
+      { key: 'gha', label: 'GHA payments due', value: '₦' + Math.round(ghaDue).toLocaleString(), sub: (ghaStaffPayments || []).length + ' GHAs', color: '#0a2240', icon: '🏘️' },
+      { key: 'sa', label: 'SA payments due', value: '₦' + Math.round(saDue).toLocaleString(), sub: (saStaffPayments || []).length + ' SAs', color: '#7c3aed', icon: '🧭' },
+    ]} />
+  );
+})()}
 
-                  {/* GHA section */}
+{/* GHA section */}
                   {staffPayTab === 'gha' && (
                     <div>
                       {renderLocTabs(ghaLocOpts, paymentLocationTab, setPaymentLocationTab)}
@@ -9644,7 +9629,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 
               return (
                 <div>
-                  <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: '0 0 16px 0' }}>Monthly History</h2>
+                  <PageTitle title="Monthly History" margin={'0 0 16px 0'} />
 
                   {/* Month selector row */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -9936,7 +9921,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0 }}>Listing Verifications</h2>
+                    <PageTitle title="Listing Verifications" margin={0} />
                     <button onClick={function() { fetchVerifications(verifFilter); }} style={{ padding: '6px 14px', backgroundColor: '#f1f5f9', color: '#0a2240', border: 'none', borderRadius: '8px', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}>Refresh</button>
                   </div>
 
@@ -10060,7 +10045,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               return (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                    <h2 style={{ color: '#0a2240', fontWeight: '800', fontSize: '1.1rem', margin: 0 }}>Staff Performance</h2>
+                    <PageTitle title="Staff Performance" margin={0} />
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <input type="month" value={kpiMonth} onChange={function(e){ setKpiMonth(e.target.value); }}
                         style={{ padding: '7px 10px', border: '1.5px solid #e2e8f0', borderRadius: '8px', fontSize: '0.82rem', color: '#0a2240' }} />
@@ -10180,7 +10165,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {adminTab === 'inbox' && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                  <h2 style={{ color: '#0a2240', fontSize: '1rem', fontWeight: '800', margin: 0 }}>Inbox</h2>
+                  <PageTitle title="Inbox" margin={0} />
                   <button onClick={function(){ setComposeForm({ recipient_type: 'SA', recipient_id: '', subject: '', message: '' }); setMessageMsg(''); setShowComposeModal(true); }}
                     style={{ padding: '8px 18px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer' }}>
                     + Compose Message
@@ -10396,9 +10381,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 
             {adminTab === 'settings' && (
               <div style={{ padding: isMobile ? '0' : '0 8px' }}>
-                <h2 style={{ color: '#0a2240', fontWeight: '900', fontSize: '1.1rem', margin: '0 0 20px 0' }}>
-                  App Settings
-                </h2>
+                <PageTitle title="App Settings" margin={'0 0 20px 0'} />
 
                 {settingsMsg && (
                   <div onClick={function() { setSettingsMsg(''); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,34,64,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px' }}>
@@ -11702,7 +11685,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
   var isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   var token = localStorage.getItem('gh_staff_token');
-  var cardSt = { backgroundColor: '#fff', borderRadius: '14px', boxShadow: '0 2px 12px rgba(10,34,64,0.06)', border: '1.5px solid #e2e8f0' };
+  var cardSt = { backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 18px rgba(10,34,64,0.07)', border: '1px solid #e8edf3' };
   var TIER_PRICE = { free: 0, premium: 8500, agency: 35000 };
   function fmtMoney(n) { return '₦' + Number(n || 0).toLocaleString(); }
   // Re-render when admin changes global settings so currentGhaRate below picks up the fresh value
@@ -12790,7 +12773,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
         {/* ── MY AGENTS ── */}
         {ghaTab === 'agents' && (
           <div>
-            <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 10px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>My Agents</h2>
+            <PageTitle title="My Agents" margin={'0 0 10px 0'} />
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '10px', padding: '10px 14px', marginBottom: '20px' }}>
               <span style={{ fontSize: '1rem', flexShrink: 0 }}>ℹ️</span>
               <p style={{ margin: 0, color: '#0369a1', fontSize: '0.78rem', fontWeight: '600', fontFamily: "'Inter', sans-serif", lineHeight: '1.5' }}>Agents are assigned to you by your SA. Contact your SA to add agents under you.</p>
@@ -12960,7 +12943,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
         {/* ── LISTINGS ── */}
         {ghaTab === 'listings' && (
           <div>
-            <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 6px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Agent Listings</h2>
+            <PageTitle title="Agent Listings" margin={'0 0 6px 0'} />
             <p style={{ color: '#64748b', fontSize: '0.78rem', margin: '0 0 20px 0', fontFamily: "'Inter', sans-serif" }}>All properties listed by agents under your GHA. You can physically verify and GHA-stamp listings.</p>
             {listingsLoading ? (
               <div style={{ textAlign: 'center', padding: '40px' }}><p style={{ color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>Loading listings...</p></div>
@@ -13096,28 +13079,15 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
               </div>
 
               {/* Single tab bar */}
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[
-                  { key: 'active', label: 'Active', count: activeInspections.length, color: '#f59e0b' },
-                  { key: 'done', label: 'Done', count: doneInspections.length, color: '#3b82f6' },
-                  { key: 'confirmed', label: 'Confirmed', count: confirmedInspections.length, color: '#27ae60' },
-                  { key: 'cancelled', label: 'Cancelled', count: cancelledInspections.length, color: '#ef4444' },
-                ].map(function(tab) {
-                  var isActive = ghaInspTab === tab.key;
-                  return (
-                    <button key={tab.key} onClick={function() { setGhaInspTab(tab.key); }}
-                      style={{ padding: '6px 14px', borderRadius: '20px', border: 'none', cursor: 'pointer',
-                        fontWeight: '700', fontSize: '0.76rem',
-                        backgroundColor: isActive ? tab.color : '#f1f5f9',
-                        color: isActive ? '#fff' : '#64748b' }}>
-                      {tab.label} ({tab.count})
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+<StatTiles active={ghaInspTab} onSelect={setGhaInspTab} margin={0} items={[
+{ key: 'active', label: 'Active', count: activeInspections.length, color: '#f59e0b', icon: '⏳' },
+{ key: 'done', label: 'Done', count: doneInspections.length, color: '#3b82f6', icon: '🔍' },
+{ key: 'confirmed', label: 'Confirmed', count: confirmedInspections.length, color: '#27ae60', icon: '✓' },
+{ key: 'cancelled', label: 'Cancelled', count: cancelledInspections.length, color: '#ef4444', icon: '✕' },
+]} />
+</div>
 
-            {/* Inspection cards */}
+{/* Inspection cards */}
             {displayedInspections.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
                 <p style={{ fontSize: '1.5rem', margin: '0 0 8px 0' }}>
@@ -13265,7 +13235,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
 
           return (
             <div>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Monthly History</h2>
+              <PageTitle title="Monthly History" margin={'0 0 16px 0'} />
 
               {/* Month selector row */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
@@ -13371,7 +13341,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
           var rows = (earningsData && earningsData.earnings) || [];
           return (
             <div>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Earnings</h2>
+              <PageTitle title="Earnings" margin={'0 0 16px 0'} />
 
               {/* Month selector row */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
@@ -13454,7 +13424,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
         {ghaTab === 'inbox' && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Inbox</h2>
+              <PageTitle title="Inbox" margin={0} />
               <button onClick={function(){ setComposeForm({ recipient_type: 'SA', recipient_id: staffUser.sa_id || '', subject: '', message: '' }); setMessageMsg(''); setShowComposeModal(true); }}
                 style={{ padding: '8px 18px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
                 + Compose Message
@@ -13771,7 +13741,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
 function SADashboard({ staffUser: initialStaffUser, onLogout }) {
   var isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   var token = localStorage.getItem('gh_staff_token');
-  var cardSt = { backgroundColor: '#fff', borderRadius: '14px', boxShadow: '0 2px 12px rgba(10,34,64,0.06)', border: '1.5px solid #e2e8f0' };
+  var cardSt = { backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 18px rgba(10,34,64,0.07)', border: '1px solid #e8edf3' };
   function fmtMoney(n) { return '₦' + Number(n || 0).toLocaleString(); }
   var TIER_PRICE = { free: 0, premium: 8500, agency: 35000 };
   // Re-render when admin changes global settings so currentSaRate below picks up the fresh value
@@ -15247,7 +15217,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         {/* ── AGENTS ── */}
         {saTab === 'agents' && (
           <div>
-            <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Agent Approval Workflow</h2>
+            <PageTitle title="Agent Approval Workflow" margin={'0 0 16px 0'} />
 
             {agentWorkflowMsg && (
               <div onClick={function() { setAgentWorkflowMsg(''); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,34,64,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px' }}>
@@ -15260,18 +15230,10 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
             )}
 
             {/* Sub-tab row */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
-              <button onClick={function(){ setAgentTab('pending'); }}
-                style={{ padding: '8px 18px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: '700', fontSize: '0.82rem', fontFamily: "'Inter', sans-serif", backgroundColor: agentTab === 'pending' ? '#0a2240' : '#f1f5f9', color: agentTab === 'pending' ? '#fff' : '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                Awaiting Review
-                <span style={{ backgroundColor: agentTab === 'pending' ? 'rgba(255,255,255,0.25)' : '#e2e8f0', color: agentTab === 'pending' ? '#fff' : '#64748b', borderRadius: '20px', padding: '1px 7px', fontSize: '0.72rem', fontWeight: '800' }}>{cityFilteredPendingAgents.length}</span>
-              </button>
-              <button onClick={function(){ setAgentTab('gha_inspection'); }}
-                style={{ padding: '8px 18px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: '700', fontSize: '0.82rem', fontFamily: "'Inter', sans-serif", backgroundColor: agentTab === 'gha_inspection' ? '#0a2240' : '#f1f5f9', color: agentTab === 'gha_inspection' ? '#fff' : '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                Sent to GHA
-                <span style={{ backgroundColor: agentTab === 'gha_inspection' ? 'rgba(255,255,255,0.25)' : '#e2e8f0', color: agentTab === 'gha_inspection' ? '#fff' : '#64748b', borderRadius: '20px', padding: '1px 7px', fontSize: '0.72rem', fontWeight: '800' }}>{cityFilteredGhaAgents.length}</span>
-              </button>
-            </div>
+            <StatTiles active={agentTab} onSelect={setAgentTab} margin="0 0 20px 0" items={[
+              { key: 'pending', label: 'Awaiting review', count: cityFilteredPendingAgents.length, color: '#f59e0b', icon: '📝' },
+              { key: 'gha_inspection', label: 'Sent to GHA', count: cityFilteredGhaAgents.length, color: '#3b82f6', icon: '🧭' },
+            ]} />
 
             {/* Phase A — Awaiting Review */}
             {agentTab === 'pending' && (
@@ -15623,7 +15585,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
           <div>
             {/* Top bar */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Inspection Management</h2>
+              <PageTitle title="Inspection Management" margin={0} />
               <button onClick={function(){
                   if (showCreateInsp) {
                     setInspForm({ property_id: '', customer_name: '', customer_email: '', customer_phone: '', inspection_date: '', gha_id: '', property_address: '', notes: '', inspection_type: 'physical' });
@@ -15906,29 +15868,14 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
               return (
                 <div>
                   {/* Sub-tab bar */}
-                  <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
-                    {[
-                      { key: 'pending', label: 'Pending / Assigned', count: pendingCount, color: '#f59e0b' },
-                      { key: 'done', label: 'Done — Awaiting Confirm', count: doneCount, color: '#3b82f6' },
-                      { key: 'recent', label: 'Just Confirmed', count: recentCount, color: '#27ae60' },
-                      { key: 'cancelled', label: 'Cancelled', count: cancelledCount, color: '#ef4444' },
-                    ].map(function(tab) {
-                      return (
-                        <button key={tab.key}
-                          onClick={function() { setInspectionSubTab(tab.key); }}
-                          style={{
-                            padding: '6px 14px', borderRadius: '20px', border: 'none', cursor: 'pointer',
-                            fontWeight: '700', fontSize: '0.76rem',
-                            backgroundColor: inspectionSubTab === tab.key ? tab.color : '#f1f5f9',
-                            color: inspectionSubTab === tab.key ? '#fff' : '#64748b',
-                          }}>
-                          {tab.label} ({tab.count})
-                        </button>
-                      );
-                    })}
-                  </div>
+<StatTiles active={inspectionSubTab} onSelect={setInspectionSubTab} items={[
+{ key: 'pending', label: 'Pending / assigned', count: pendingCount, color: '#f59e0b', icon: '⏳' },
+{ key: 'done', label: 'Done, awaiting you', count: doneCount, color: '#3b82f6', icon: '🔍' },
+{ key: 'recent', label: 'Just confirmed', count: recentCount, color: '#27ae60', icon: '✓' },
+{ key: 'cancelled', label: 'Cancelled', count: cancelledCount, color: '#ef4444', icon: '✕' },
+]} />
 
-                  {/* Cards */}
+{/* Cards */}
                   {inspLoading ? (
                     <div style={{ textAlign: 'center', padding: '40px' }}><p style={{ color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>Loading inspections…</p></div>
                   ) : activeInspections.length === 0 ? (
@@ -16150,7 +16097,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
 
           return (
             <div>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 16px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Monthly History</h2>
+              <PageTitle title="Monthly History" margin={'0 0 16px 0'} />
 
               {/* Month selector row */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
@@ -16332,7 +16279,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
           }
           return (
             <div>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 10px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Listings</h2>
+              <PageTitle title="Listings" margin={'0 0 10px 0'} />
 
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
                 <input type="text" value={listingSearch} onChange={function(e){ setListingSearch(e.target.value); }}
@@ -16514,7 +16461,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         {/* ── EARNINGS ── */}
         {saTab === 'profile' && (
           <div>
-            <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: '0 0 24px 0', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Profile & Settings</h2>
+            <PageTitle title="Profile &amp; Settings" margin={'0 0 24px 0'} />
 
             {profileMsg && (
               <div style={{ backgroundColor: profileMsg.startsWith('Error') ? '#fef2f2' : '#f0fff4', border: '1.5px solid ' + (profileMsg.startsWith('Error') ? '#fecaca' : '#86efac'), borderRadius: '10px', padding: '12px 16px', marginBottom: '20px' }}>
@@ -16707,7 +16654,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         {saTab === 'inbox' && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Inbox</h2>
+              <PageTitle title="Inbox" margin={0} />
               <button onClick={function(){ setComposeForm({ recipient_type: 'SA', recipient_id: '', subject: '', message: '' }); setMessageMsg(''); setShowComposeModal(true); }}
                 style={{ padding: '8px 18px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
                 + Compose Message

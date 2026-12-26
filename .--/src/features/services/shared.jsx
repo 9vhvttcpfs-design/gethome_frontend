@@ -6,7 +6,7 @@ export const API = import.meta.env.VITE_API_URL || 'https://gethome-backend-7ocr
 export const DARK = '#14532d', GREEN = '#27ae60', GOLD = '#c9a227', NAVY = '#0a2240';
 
 export const S = {
-  card: { backgroundColor: '#fff', borderRadius: 14, border: '1.5px solid #e2e8f0', boxShadow: '0 2px 12px rgba(10,34,64,0.05)', padding: 16, marginBottom: 12 },
+  card: { backgroundColor: '#fff', borderRadius: 16, border: '1px solid #e8edf3', boxShadow: '0 4px 18px rgba(10,34,64,0.07)', padding: 16, marginBottom: 12 },
   input: { padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: '0.88rem', width: '100%', boxSizing: 'border-box', background: '#fff', fontFamily: 'inherit' },
   label: { display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#475569', margin: '10px 0 4px' },
   btn: { padding: '10px 18px', border: 'none', borderRadius: 10, background: GREEN, color: '#fff', fontWeight: 700, fontSize: '0.86rem', cursor: 'pointer' },
@@ -14,7 +14,7 @@ export const S = {
   btnGhost: { padding: '9px 14px', border: '1.5px solid #e2e8f0', borderRadius: 10, background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' },
   btnDanger: { padding: '9px 14px', border: 'none', borderRadius: 10, background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' },
   grid: function (min) { return { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(' + (min || 220) + 'px,1fr))', gap: 10 }; },
-  h2: { color: DARK, fontSize: '1.2rem', fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.3px' },
+  h2: { color: DARK, fontSize: '1.2rem', fontWeight: 800, margin: '0 0 8px', letterSpacing: '-0.3px', borderLeft: '4px solid #22c55e', paddingLeft: 10 },
   h3: { color: NAVY, fontSize: '0.98rem', fontWeight: 800, margin: '0 0 8px' },
   muted: { color: '#64748b', fontSize: '0.82rem' },
 };
