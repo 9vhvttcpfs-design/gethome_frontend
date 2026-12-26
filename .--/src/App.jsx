@@ -14519,7 +14519,6 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
     { id: 'ghas', label: 'My GHAs' },
     { id: 'agents', label: 'Agents' },
     { id: 'listings', label: 'Listings' },
-    { id: 'subscriptions', label: 'Subscriptions' },
     { id: 'inspections', label: 'Inspections' },
     { id: 'monthly-history', label: 'Monthly History' },
     { id: 'inbox', label: 'Inbox' },
@@ -15564,46 +15563,6 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         )}
 
         {/* ── SUBSCRIPTIONS ── */}
-        {saTab === 'subscriptions' && (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', marginBottom: '20px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Subscriptions</h2>
-              <input type="month" value={subMonth} onChange={function(e){ setSubMonth(e.target.value); }}
-                style={{ padding: '7px 12px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.84rem', color: '#0a2240', fontFamily: "'Inter', sans-serif" }} />
-            </div>
-            {subsLoading ? (
-              <div style={{ textAlign: 'center', padding: '40px' }}><p style={{ color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>Loading...</p></div>
-            ) : subscriptions.length === 0 ? (
-              <div style={{ ...cardSt, padding: '30px', textAlign: 'center' }}><p style={{ color: '#94a3b8', margin: 0, fontFamily: "'Inter', sans-serif" }}>No subscriptions for this month.</p></div>
-            ) : (
-              <div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
-                  {subscriptions.map(function(s, i) {
-                    // Agent list only — name/email and tier. Subscription amount
-                    // and SA-commission figures are intentionally not shown here.
-                    var tier = s.tier || s.subscription_tier || '';
-                    var tierColor = tier === 'unlimited' ? '#8b5cf6'
-                      : tier === 'agency' ? '#0a2240' : '#27ae60';
-                    var tierLabel = tier === 'unlimited' ? '∞ Unlimited'
-                      : tier === 'agency' ? '🏢 Agency' : '⭐ Premium';
-                    return (
-                      <div key={s.id || (s.agent_id || '') + (s.payment_reference || '') || i} style={{ ...cardSt, padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ margin: '0 0 2px 0', fontWeight: '700', color: '#0a2240', fontSize: '0.86rem', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{s.agent_name || s.full_name || s.email || s.agent_email}</p>
-                          <p style={{ margin: 0, color: '#64748b', fontSize: '0.74rem', fontFamily: "'Inter', sans-serif" }}>{s.email || s.agent_email}{s.gha_code ? ' · GHA: ' + s.gha_code : ''}</p>
-                        </div>
-                        <span style={{ backgroundColor: tierColor + '15', color: tierColor, border: '1px solid ' + tierColor + '40', borderRadius: '20px', padding: '3px 10px', fontSize: '0.74rem', fontWeight: '800' }}>
-                          {tierLabel}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* ── INSPECTIONS ── */}
         {saTab === 'inspections' && (
           <div>
