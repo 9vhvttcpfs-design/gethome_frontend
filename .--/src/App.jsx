@@ -9,6 +9,7 @@ import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
 import { SaRolePanel, AdminSaReports, SaReferralLinks, useGhaWatch, GhaWatch, GhaChallenges, SaOpenChallenges, AdminChallenges } from './features/sa/SaRole';
 import AdminLeads from './features/growth/AdminLeads';
+import { CustomaryReview, CustomaryFields, CustomaryBadge, CustomaryNotice, emptyCustomary, customaryProblems, buildCustomaryBody } from './features/customary/Customary';
 import PageTitle from './features/ui/PageTitle';
 import StatTiles from './features/ui/StatTiles';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
@@ -2096,7 +2097,10 @@ function PropertyCard({ house, onSelect }) {
             {(PROPERTY_TYPES.find(function(t) { return t.value === house.property_type; }) || {}).icon || ''} {(house.property_type || '').toUpperCase()}
           </div>
         )}
-        {house.gha_verified === true && (
+        {house.ownership_type === 'customary' && (
+          <div style={{ position: 'absolute', top: '8px', right: '8px' }}><CustomaryBadge small /></div>
+        )}
+        {house.gha_verified === true && house.ownership_type !== 'customary' && (
           <div style={{
             position: 'absolute',
             top: '8px',
@@ -2751,6 +2755,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
               <p style={{ fontSize: '0.82rem', color: '#475569', lineHeight: '1.7', margin: 0 }}>{property.description}</p>
             </div>
           )}
+          {property.ownership_type === 'customary' && <CustomaryNotice summary={property.customary_summary} />}
           <div style={{ border: '1px solid #e8edf3', borderRadius: '14px', overflow: 'hidden', marginTop: '16px', marginBottom: '16px' }}>
             <div style={{ backgroundColor: '#0a2240', padding: '10px 18px' }}><h3 style={{ color: '#fff', fontSize: '0.88rem', fontWeight: '700', margin: 0 }}>Verified Fee Breakdown</h3></div>
             {(property.agent_display_name || property.created_by) && (
@@ -2795,7 +2800,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                     <p style={{ margin: 0, fontWeight: '700', color: '#0a2240', fontSize: '0.84rem' }}>
                       {property.agent_display_name || 'Agent'}
                     </p>
-                    {property.gha_verified === true && (
+                    {property.gha_verified === true && property.ownership_type !== 'customary' && (
                       <span style={{ backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '20px', padding: '1px 7px', fontSize: '0.64rem', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                         <CheckCircle size={10} /> Verified
                       </span>
@@ -3896,13 +3901,13 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
     }
   }, [agentProfile.city]);
   const DRAFT_KEY = 'gh_upload_draft_' + (user?.id || 'guest');
-  const EMPTY_FORM = { title: '', description: '', property_type: '', location: '', country: activeCountry.code, price: '', priceRaw: '', priceMult: 1000000, bedrooms: '', bathrooms: '', image_url: '', purpose: 'rent', rent: '', rentRaw: '', rentMult: 1000000, agency_fee: '', agency_feeRaw: '', agency_feeMult: 1000000, agreement_fee: '', agreement_feeRaw: '', agreement_feeMult: 1000000, caution_fee: '', caution_feeRaw: '', caution_feeMult: 1000000, service_charge: '', service_chargeRaw: '', service_chargeMult: 1000000, inspection_fee: '', costPerNight: '', costPerNightRaw: '', costPerNightMult: 1000000, imageFiles: [], imagePreviews: [], imageUrls: [], video_url: null, videoFile: null };
+  const EMPTY_FORM = { title: '', description: '', property_type: '', location: '', country: activeCountry.code, price: '', priceRaw: '', priceMult: 1000000, bedrooms: '', bathrooms: '', image_url: '', purpose: 'rent', rent: '', rentRaw: '', rentMult: 1000000, agency_fee: '', agency_feeRaw: '', agency_feeMult: 1000000, agreement_fee: '', agreement_feeRaw: '', agreement_feeMult: 1000000, caution_fee: '', caution_feeRaw: '', caution_feeMult: 1000000, service_charge: '', service_chargeRaw: '', service_chargeMult: 1000000, inspection_fee: '', costPerNight: '', costPerNightRaw: '', costPerNightMult: 1000000, imageFiles: [], imagePreviews: [], imageUrls: [], video_url: null, videoFile: null, ownership_type: 'standard', customary: emptyCustomary() };
   const [form, setForm]                           = useState(function() {
     try {
       var saved = sessionStorage.getItem(DRAFT_KEY);
       if (saved) {
         var parsed = JSON.parse(saved);
-        return Object.assign({}, EMPTY_FORM, parsed, { imageFiles: [], imagePreviews: [], imageUrls: [], videoFile: null });
+        return Object.assign({}, EMPTY_FORM, parsed, { imageFiles: [], imagePreviews: [], imageUrls: [], videoFile: null, customary: Object.assign(emptyCustomary(), parsed.customary || {}, { seller_id: null, allocation: [], authority: null, survey: null }) });
       }
     } catch(e) {}
     return EMPTY_FORM;
@@ -3990,6 +3995,7 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
       delete toSave.imagePreviews;
       delete toSave.imageUrls;
       delete toSave.videoFile;
+      toSave.customary = Object.assign({}, toSave.customary, { seller_id: null, allocation: [], authority: null, survey: null });
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(toSave));
     } catch(e) {}
   }, [form, editingProperty]);
@@ -4145,6 +4151,12 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
         const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
         console.log('Submitting listing to:', API_URL + '/api/properties');
         console.log('Token available:', !!token);
+        if (form.ownership_type === 'customary') {
+          const missing = customaryProblems(form.customary);
+          if (missing.length) throw new Error('Customary listings need: ' + missing.join(', '));
+          payload.ownership_type = 'customary';
+          payload.customary = await buildCustomaryBody(form.customary, sessionUserId);
+        }
         const res = await fetch(`${API_URL}/api/properties`, { method: 'POST', headers, body: JSON.stringify(payload) });
         const data = await safeJson(res);
         responseData = data;
@@ -5017,6 +5029,18 @@ function AgentUploadPortal({ user, isApproved, allProperties, activePromo, onLis
               onChange={function(e){ setForm(function(f){ return Object.assign({}, f, { description: e.target.value }); }); clearMessages(); }}
             />
           </div>
+          {!isEditMode && (
+            <div>
+              <label style={ls2}>Ownership / title type</label>
+              <select value={form.ownership_type || 'standard'} onChange={function(e) { setForm(function(f) { return Object.assign({}, f, { ownership_type: e.target.value }); }); clearMessages(); }} style={is2}>
+                <option value="standard">Standard (government title / registered document)</option>
+                <option value="customary">Customary / community land (needs review)</option>
+              </select>
+            </div>
+          )}
+          {!isEditMode && form.ownership_type === 'customary' && (
+            <CustomaryFields value={form.customary} onChange={function(c) { setForm(function(f) { return Object.assign({}, f, { customary: c }); }); }} />
+          )}
           <div>
             <label style={ls2}>Property Type *</label>
             <select
@@ -6895,7 +6919,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     ['overview','Overview'],['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
-    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['leads','Customer Leads'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
+    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['leads','Customer Leads'],['customary','Customary Listings'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
   ];
   function switchTab(t) {
     setAdminTab(t);
@@ -6966,7 +6990,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
               {[
                 ['', ['overview']],
                 ['People', ['agents', 'gethome-agents', 'sa-management', 'gha-management', 'gha-referrals']],
-                ['Property', ['listings', 'transactions', 'deposits', 'inspections', 'inspection-fees', 'verifications']],
+                ['Property', ['listings', 'customary', 'transactions', 'deposits', 'inspections', 'inspection-fees', 'verifications']],
                 ['Money', ['earnings', 'staff-payments', 'monthly-history']],
                 ['Operations', ['services-mgmt', 'sa-reports', 'leads', 'performance', 'outreach', 'inbox']],
                 ['System', ['settings']],
@@ -9602,6 +9626,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             {adminTab === 'sa-reports' && <AdminChallenges token={localStorage.getItem('gh_token')} />}
             {adminTab === 'sa-reports' && <AdminSaReports token={localStorage.getItem('gh_token')} />}
             {adminTab === 'leads' && <AdminLeads token={localStorage.getItem('gh_token')} />}
+            {adminTab === 'customary' && <div><PageTitle title="Customary Listings" /><CustomaryReview role="admin" token={localStorage.getItem('gh_token')} /></div>}
 
             {adminTab === 'monthly-history' && (function() {
               var months = Array.from(new Set([historyMonth].concat(availableMonths || []))).sort().reverse();
@@ -12220,6 +12245,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
     { id: 'referrals', label: 'Referrals' },
     { id: 'growth', label: 'Leads & Recruits' },
     { id: 'challenges', label: 'Challenges' },
+    { id: 'customary', label: 'Customary Listings' },
   ];
 
   return (
@@ -12391,6 +12417,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
         {/* ── OVERVIEW ── */}
         {ghaTab === 'growth' && <GrowthCRM token={token} role="GHA" />}
         {ghaTab === 'challenges' && <GhaChallenges token={token} />}
+        {ghaTab === 'customary' && <div><PageTitle title="Customary Listings" /><CustomaryReview role="gha" token={token} /></div>}
 
         {ghaTab === 'overview' && (
           <div>
@@ -17583,7 +17610,8 @@ function AppContent() {
       for (var attempt = 0; attempt < 3; attempt++) {
         try {
           console.log('[fetchData] attempt', attempt, '| API_URL =', API_URL, '| country =', activeCountry.code);
-          var res = await fetch(`${API_URL}/api/properties?country=${activeCountry.code}`);
+          var _tk = localStorage.getItem('gh_token');
+          var res = await fetch(`${API_URL}/api/properties?country=${activeCountry.code}`, _tk ? { headers: { Authorization: 'Bearer ' + _tk } } : undefined);
           if (!res.ok) throw new Error('Fetch failed');
           var data = await res.json();
           var props = Array.isArray(data) ? data : (data.properties || []);
@@ -17622,6 +17650,11 @@ function AppContent() {
     const channel = supabase
       .channel('public:properties')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'properties' }, function(payload) {
+        if (payload.new && payload.new.ownership_type === 'customary' && payload.new.customary_status !== 'approved') {
+          // Unreviewed customary listings stay out of the live public feed
+          setProperties(function(prev) { return prev.filter(function(item) { return String(item.id) !== String(payload.new.id); }); });
+          return;
+        }
         if (payload.eventType === 'DELETE') {
           setProperties(function(prev) { return prev.filter(function(item) { return item.id !== payload.old.id; }); });
         } else if (payload.eventType === 'INSERT') {
