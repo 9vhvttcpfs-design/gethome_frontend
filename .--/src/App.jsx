@@ -14619,21 +14619,32 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                       : notif.type === 'inspection_request' ? '🔍'
                       : notif.type === 'agent_verification_request' ? '👤'
                       : notif.type === 'inspection_confirmed' ? '✓'
+                      : (notif.type === 'gha_challenge' || notif.type === 'challenge_escalated') ? '⚠️'
+                      : notif.type === 'challenge_resolved' ? '✅'
+                      : (notif.type === 'agent_referred' || notif.type === 'provider_referred') ? '🤝'
+                      : notif.type === 'new_message' ? '✉️'
                       : '🔔';
                     var notifFallbackTitle = notif.type === 'agent_assigned' ? 'Agent assigned to GHA'
                       : notif.type === 'agent_rejected' ? 'Agent rejected'
                       : notif.type === 'agent_verification_request' ? 'Agent verification request'
                       : notif.type === 'inspection_fee_paid' ? 'Inspection fee paid'
                       : notif.type === 'inspection_confirmed' ? 'Inspection confirmed'
-                      : 'Inspection request';
+                      : (notif.type && notif.type.indexOf('inspection') !== -1) ? 'Inspection request'
+                      : 'Notification';
+                    // Where a tap should take the SA, by what the notification is about
+                    var notifTab = notif.type === 'gha_challenge' || notif.type === 'challenge_escalated' || notif.type === 'challenge_resolved' ? 'ghas'
+                      : notif.type === 'new_message' ? 'inbox'
+                      : (notif.type === 'agent_referred' || notif.type === 'agent_verified' || notif.type === 'agent_assigned' || notif.type === 'agent_rejected' || notif.type === 'agent_verification_request') ? 'agents'
+                      : notif.type === 'provider_referred' ? 'overview'
+                      : 'inspections';
                     return (
                       <div key={notif.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
-                        onClick={function() { setSaTab('inspections'); setShowNotifDropdown(false); }}>
+                        onClick={function() { setSaTab(notifTab); setShowNotifDropdown(false); }}>
                         <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
                           <div style={{ width: '22px', height: '22px', borderRadius: '50%', backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: '0.72rem' }}>{notifIcon}</div>
                           <div style={{ flex: 1 }}>
-                            <p style={{ margin: '0 0 2px 0', fontWeight: '700', color: '#0a2240', fontSize: '0.82rem' }}>{notif.customer_name || notif.user_name || notifFallbackTitle}</p>
-                            <p style={{ margin: '0 0 4px 0', color: '#64748b', fontSize: '0.76rem', lineHeight: '1.4' }}>{notif.property_title || notif.property_location || notif.property_address || ''}</p>
+                            <p style={{ margin: '0 0 2px 0', fontWeight: '700', color: '#0a2240', fontSize: '0.82rem' }}>{notif.title || notif.customer_name || notif.user_name || notifFallbackTitle}</p>
+                            <p style={{ margin: '0 0 4px 0', color: '#64748b', fontSize: '0.76rem', lineHeight: '1.4' }}>{notif.message || notif.property_title || notif.property_location || notif.property_address || ''}</p>
                             <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.70rem' }}>{notifTimeAgo}</p>
                           </div>
                           <button onClick={function(e){ e.stopPropagation(); clearSaNotification(notif); }}
@@ -14878,17 +14889,41 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
         {saTab === 'ghas' && (
           <div>
             {/* Top bar */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
-              <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: '800', margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>My GHA Agents</h2>
-              <button onClick={function(){ setShowAddGha(function(v){ return !v; }); setAddGhaMsg(''); }}
-                style={{ padding: '8px 18px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.80rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
-                {showAddGha ? 'Cancel' : '+ Add GHA'}
-              </button>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-              <label style={{ fontSize: '0.73rem', fontWeight: '700', color: '#64748b', fontFamily: "'Inter', sans-serif", whiteSpace: 'nowrap' }}>Inspection stats for:</label>
+            {(function() {
+              var totalAgents = ghas.reduce(function(n, g) { return n + (g.agent_count != null ? g.agent_count : (g.agents || []).length); }, 0);
+              var activeCount = ghas.filter(function(g) { return g.status === 'active' || g.is_active; }).length;
+              var openChal = (ghaWatch.challenges || []).filter(function(c) { return c.status !== 'resolved'; }).length;
+              var pendingInsp = ghas.reduce(function(n, g) { return n + (g.pending_inspections || 0); }, 0);
+              var tiles = [['GHAs', ghas.length, '#fff'], ['Active', activeCount, '#86efac'], ['Agents', totalAgents, '#fff'], ['Pending inspections', pendingInsp, pendingInsp ? '#fcd34d' : '#fff'], ['Open challenges', openChal, openChal ? '#fca5a5' : '#fff']];
+              return (
+                <div style={{ background: 'linear-gradient(135deg,#0a2240 0%,#12365f 100%)', borderRadius: '20px', padding: isMobile ? '18px 16px' : '22px 26px', marginBottom: '16px', color: '#fff' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: isMobile ? '1.15rem' : '1.35rem', fontWeight: '800', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>My GHAs</h2>
+                      <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: 'rgba(255,255,255,0.65)' }}>Your team: watch their activity, message them and clear their challenges.</p>
+                    </div>
+                    <button onClick={function(){ setShowAddGha(function(v){ return !v; }); setAddGhaMsg(''); }}
+                      style={{ padding: '10px 18px', backgroundColor: '#22c55e', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '800', fontSize: '0.82rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif", boxShadow: '0 4px 14px rgba(34,197,94,0.35)' }}>
+                      {showAddGha ? 'Cancel' : '+ Add GHA'}
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(5, 1fr)', gap: '10px' }}>
+                    {tiles.map(function(t) {
+                      return (
+                        <div key={t[0]} style={{ backgroundColor: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '14px', padding: '12px 14px' }}>
+                          <div style={{ fontSize: '1.4rem', fontWeight: '900', color: t[2], fontFamily: "'Plus Jakarta Sans', sans-serif", lineHeight: 1.1 }}>{t[1]}</div>
+                          <div style={{ fontSize: '0.66rem', fontWeight: '700', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)', marginTop: '4px' }}>{t[0]}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '16px', flexWrap: 'wrap', backgroundColor: '#fff', border: '1.5px solid #e2e8f0', borderRadius: '999px', padding: '5px 8px 5px 14px' }}>
+              <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', fontFamily: "'Inter', sans-serif", whiteSpace: 'nowrap' }}>Inspection stats for</label>
               <input type="month" value={statsMonth} onChange={function(e){ setStatsMonth(e.target.value); }}
-                style={{ padding: '5px 10px', borderRadius: '8px', border: '1.5px solid #e2e8f0', fontSize: '0.80rem', color: '#0a2240', fontFamily: "'Inter', sans-serif", cursor: 'pointer' }} />
+                style={{ padding: '5px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', fontSize: '0.8rem', color: '#0a2240', fontFamily: "'Inter', sans-serif", cursor: 'pointer', backgroundColor: '#f8fafc' }} />
             </div>
 
             {/* Add GHA inline form */}
@@ -14960,68 +14995,75 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                   var ghaAgents = gha.agents || [];
                   var isActive = gha.status === 'active' || gha.is_active;
                   return (
-                    <Fragment key={ghaId}><div style={{ ...cardSt, padding: isMobile ? '12px 14px' : '18px 20px' }}>
+                    <Fragment key={ghaId}><div style={{ ...cardSt, borderRadius: '18px', padding: isMobile ? '16px 14px' : '20px 22px' }}>
                       {/* GHA row */}
-                      <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '6px' : '14px' }}>
-                        <div style={{ width: '48px', height: '48px', borderRadius: '12px', backgroundColor: '#0a2240', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#22c55e', fontWeight: '900', fontSize: '0.78rem', flexShrink: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{gha.staff_id || gha.gha_code || 'GHA'}</div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <p style={{ margin: 0, fontWeight: '800', color: '#0a2240', fontSize: '0.92rem', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{gha.full_name || gha.name || 'GHA Agent'}</p>
-                            <span style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: isActive ? '#f0fff4' : '#f1f5f9', color: isActive ? '#166534' : '#64748b', border: '1px solid ' + (isActive ? '#86efac' : '#e2e8f0') }}>{isActive ? 'ACTIVE' : 'INACTIVE'}</span>
-                          </div>
-                          <p style={{ margin: '2px 0', color: '#64748b', fontSize: '0.76rem', fontFamily: "'Inter', sans-serif" }}>{gha.email}</p>
-                          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '4px' }}>
-                            {gha.phone && <span style={{ fontSize: '0.73rem', color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>{gha.phone}</span>}
-                            {gha.location && <span style={{ fontSize: '0.73rem', color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>{gha.location}</span>}
-                          </div>
-                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
-                            <span style={{ fontSize: '0.64rem', padding: '2px 9px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#eef2ff', color: '#0a2240', border: '1px solid #c7d2fe', fontFamily: "'Inter', sans-serif" }}>{gha.agent_count != null ? gha.agent_count : ghaAgents.length} Agent{(gha.agent_count != null ? gha.agent_count : ghaAgents.length) !== 1 ? 's' : ''}</span>
-                            <span style={{ fontSize: '0.64rem', padding: '2px 9px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#f0fff4', color: '#166534', border: '1px solid #86efac', fontFamily: "'Inter', sans-serif" }}>{gha.listing_count || 0} Listings</span>
-                            <span style={{ fontSize: '0.64rem', padding: '2px 9px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', fontFamily: "'Inter', sans-serif" }}>{gha.active_subscriptions || 0} Active / {gha.expired_subscriptions || 0} Expired Subs</span>
-                            <span style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px', fontWeight: '700', backgroundColor: '#f0f9ff', color: '#0369a1', fontFamily: "'Inter', sans-serif" }}>{(inspectionStats.find(function(s){ return s.gha_id === gha.id; }) || {}).completed_count || 0} Inspections This Month</span>
-                            {(gha.total_ratings || 0) === 0 ? (
-                              <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>No ratings yet</span>
-                            ) : (
-                              <span style={{ fontSize: '0.72rem', color: '#0a2240', fontFamily: "'Inter', sans-serif" }}>
-                                <span style={{ color: '#f59e0b' }}>★</span> <span style={{ fontWeight: '700' }}>{Number(gha.average_rating || 0).toFixed(1)}</span> <span style={{ color: '#94a3b8' }}>({gha.total_ratings})</span>
-                              </span>
+                      {(function() {
+                        var nm = gha.full_name || gha.name || 'GHA Agent';
+                        var initials = nm.split(' ').filter(Boolean).slice(0, 2).map(function(w) { return w[0].toUpperCase(); }).join('') || 'G';
+                        var agentCount = gha.agent_count != null ? gha.agent_count : ghaAgents.length;
+                        var monthInsp = (inspectionStats.find(function(s){ return s.gha_id === gha.id; }) || {}).completed_count || 0;
+                        var wa = gha.whatsapp_number || gha.whatsapp || gha.phone;
+                        var metrics = [
+                          ['Agents', agentCount, '#0a2240'],
+                          ['Listings', gha.listing_count || 0, '#166534'],
+                          ['Subs active', gha.active_subscriptions || 0, '#8b5cf6'],
+                          ['Subs expired', gha.expired_subscriptions || 0, (gha.expired_subscriptions || 0) > 0 ? '#b45309' : '#94a3b8'],
+                          ['Inspections (month)', monthInsp, '#0369a1'],
+                        ];
+                        return (
+                          <div>
+                            <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                              <div style={{ width: '46px', height: '46px', borderRadius: '14px', background: 'linear-gradient(135deg,#0a2240,#12365f)', color: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '0.95rem', flexShrink: 0, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{initials}</div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                  <p style={{ margin: 0, fontWeight: '800', color: '#0a2240', fontSize: '0.98rem', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{nm}</p>
+                                  <span style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: isActive ? '#f0fff4' : '#f1f5f9', color: isActive ? '#166534' : '#64748b', border: '1px solid ' + (isActive ? '#86efac' : '#e2e8f0') }}>{isActive ? 'ACTIVE' : 'INACTIVE'}</span>
+                                  <span style={{ fontSize: '0.64rem', padding: '2px 8px', borderRadius: '20px', fontWeight: '800', backgroundColor: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' }}>{gha.staff_id || gha.gha_code}</span>
+                                </div>
+                                <p style={{ margin: '3px 0 0', color: '#64748b', fontSize: '0.76rem', fontFamily: "'Inter', sans-serif", wordBreak: 'break-word' }}>{[gha.email, gha.phone, gha.location].filter(Boolean).join(' · ')}</p>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.74rem', fontFamily: "'Inter', sans-serif", color: '#0a2240' }}>
+                                  {(gha.total_ratings || 0) === 0 ? <span style={{ color: '#94a3b8' }}>No ratings yet</span> : <span><span style={{ color: '#f59e0b' }}>★</span> <strong>{Number(gha.average_rating || 0).toFixed(1)}</strong> <span style={{ color: '#94a3b8' }}>({gha.total_ratings} ratings)</span></span>}
+                                </p>
+                              </div>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, 1fr)' : 'repeat(5, 1fr)', gap: '8px', marginTop: '14px' }}>
+                              {metrics.map(function(m) {
+                                return (
+                                  <div key={m[0]} style={{ backgroundColor: '#f8fafc', border: '1px solid #eef2f7', borderRadius: '12px', padding: '9px 10px' }}>
+                                    <div style={{ fontSize: '1.1rem', fontWeight: '900', color: m[2], fontFamily: "'Plus Jakarta Sans', sans-serif", lineHeight: 1.1 }}>{m[1]}</div>
+                                    <div style={{ fontSize: '0.62rem', fontWeight: '700', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '3px' }}>{m[0]}</div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {(gha.pending_inspections > 0 || gha.done_inspections > 0 || gha.confirmed_inspections > 0) && (
+                              <div style={{ display: 'flex', gap: '6px', marginTop: '10px', flexWrap: 'wrap' }}>
+                                {gha.pending_inspections > 0 && <span style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px', backgroundColor: '#fffbeb', color: '#92400e', fontWeight: '700' }}>⏳ {gha.pending_inspections} pending</span>}
+                                {gha.done_inspections > 0 && <span style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px', backgroundColor: '#eff6ff', color: '#1e40af', fontWeight: '700' }}>🔍 {gha.done_inspections} awaiting your confirmation</span>}
+                                {gha.confirmed_inspections > 0 && <span style={{ fontSize: '0.72rem', padding: '3px 10px', borderRadius: '20px', backgroundColor: '#f0fff4', color: '#166534', fontWeight: '700' }}>✓ {gha.confirmed_inspections} confirmed</span>}
+                              </div>
                             )}
+                            <GhaWatch token={token} gha={gha} activity={ghaWatch.activity[gha.id]} challenges={ghaWatch.challenges} reload={ghaWatch.reload} />
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+                              <button onClick={function(){ setExpandedGhaId(expandedGhaId === gha.id ? null : gha.id); }}
+                                style={{ padding: '8px 14px', border: '1.5px solid #0a2240', borderRadius: '10px', backgroundColor: expandedGhaId === gha.id ? '#0a2240' : '#fff', color: expandedGhaId === gha.id ? '#fff' : '#0a2240', fontWeight: '700', fontSize: '0.78rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
+                                {expandedGhaId === gha.id ? 'Hide agents' : 'View agents (' + agentCount + ')'}
+                              </button>
+                              <button onClick={function(){
+                                setAddAgentGhaId(isAddingAgent ? null : ghaId);
+                                setAgentSearchEmail('');
+                                setAgentSearchResult(null);
+                                setAgentSearchMsg('');
+                              }}
+                                style={{ padding: '8px 14px', backgroundColor: isAddingAgent ? '#f1f5f9' : '#eff6ff', color: isAddingAgent ? '#64748b' : '#1e40af', border: '1.5px solid ' + (isAddingAgent ? '#e2e8f0' : '#bfdbfe'), borderRadius: '10px', fontWeight: '700', fontSize: '0.78rem', cursor: 'pointer', fontFamily: "'Inter', sans-serif" }}>
+                                {isAddingAgent ? 'Cancel' : '+ Add agent'}
+                              </button>
+                              {wa && <a href={'https://wa.me/' + formatWhatsAppNumber(wa)} target="_blank" rel="noopener noreferrer" style={{ padding: '8px 14px', backgroundColor: '#25D366', color: '#fff', borderRadius: '10px', fontWeight: '700', fontSize: '0.78rem', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>WhatsApp</a>}
+                              {gha.phone && <a href={'tel:' + gha.phone} style={{ padding: '8px 14px', backgroundColor: '#fff', color: '#0a2240', border: '1.5px solid #e2e8f0', borderRadius: '10px', fontWeight: '700', fontSize: '0.78rem', textDecoration: 'none', fontFamily: "'Inter', sans-serif" }}>Call</a>}
+                            </div>
                           </div>
-                          <div style={{ display: 'flex', gap: '10px', marginTop: '8px', flexWrap: 'wrap' }}>
-                            {gha.pending_inspections > 0 && (
-                              <span style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: '600' }}>
-                                ⏳ {gha.pending_inspections} pending
-                              </span>
-                            )}
-                            {gha.done_inspections > 0 && (
-                              <span style={{ fontSize: '0.72rem', color: '#3b82f6', fontWeight: '600' }}>
-                                🔍 {gha.done_inspections} done
-                              </span>
-                            )}
-                            {gha.confirmed_inspections > 0 && (
-                              <span style={{ fontSize: '0.72rem', color: '#27ae60', fontWeight: '600' }}>
-                                ✓ {gha.confirmed_inspections} confirmed
-                              </span>
-                            )}
-                          </div>
-                          <GhaWatch token={token} gha={gha} activity={ghaWatch.activity[gha.id]} challenges={ghaWatch.challenges} reload={ghaWatch.reload} />
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '8px' : '6px', flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
-                          <button onClick={function(){ setExpandedGhaId(expandedGhaId === gha.id ? null : gha.id); }}
-                            style={{ padding: '6px 14px', border: '1px solid #0a2240', borderRadius: '8px', backgroundColor: 'transparent', color: '#0a2240', fontWeight: '700', fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: "'Inter', sans-serif", width: isMobile ? '100%' : undefined }}>
-                            {expandedGhaId === gha.id ? 'Hide Agents' : 'View Agents'}
-                          </button>
-                          <button onClick={function(){
-                            setAddAgentGhaId(isAddingAgent ? null : ghaId);
-                            setAgentSearchEmail('');
-                            setAgentSearchResult(null);
-                            setAgentSearchMsg('');
-                          }}
-                            style={{ padding: '7px 12px', backgroundColor: isAddingAgent ? '#f1f5f9' : '#eff6ff', color: isAddingAgent ? '#64748b' : '#1e40af', border: '1.5px solid ' + (isAddingAgent ? '#e2e8f0' : '#bfdbfe'), borderRadius: '8px', fontWeight: '700', fontSize: '0.74rem', cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: "'Inter', sans-serif", width: isMobile ? '100%' : undefined }}>
-                            {isAddingAgent ? 'Cancel' : '+ Add Agent'}
-                          </button>
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                       <p style={{ margin: '6px 2px 0 2px', fontSize: '0.72rem', color: '#94a3b8', fontFamily: "'Inter', sans-serif" }}>Contact admin to deactivate this GHA account.</p>
 
