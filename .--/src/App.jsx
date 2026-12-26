@@ -7,7 +7,7 @@ import { SUPPORTED_COUNTRIES } from './constants/countries';
 import { CountryProvider, useCountry } from './context/CountryContext';
 import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
-import { SaRolePanel, AdminSaReports, SaReferralLinks, useGhaWatch, GhaWatch, GhaChallenges } from './features/sa/SaRole';
+import { SaRolePanel, AdminSaReports, SaReferralLinks, useGhaWatch, GhaWatch, GhaChallenges, SaOpenChallenges, AdminChallenges } from './features/sa/SaRole';
 import AdminLeads from './features/growth/AdminLeads';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
@@ -2662,6 +2662,10 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
   // Inspection total = agent-set fee + (optional) admin GHA accompany fee
   const inspGhaApplied = inspGhaAccompany && inspGhaFee > 0;
   const inspModalTotal = (parseFloat(inspectionBooking?.fee) || 0) + (inspGhaApplied ? inspGhaFee : 0);
+  // GetHome's own WhatsApp opens for every enquiry or inspection. The SA's number is used only
+  // when the customer asked for GHA help AND the listing sits under a GHA with an SA (the server
+  // already puts GetHome's number in sa_whatsapp when it does not).
+  const inspWaNumber = (inspGhaApplied ? inspectionBooking?.sa_whatsapp : '') || globalSettings.payment_whatsapp || '2349130649368';
   const imageList = (property.image_urls && Array.isArray(property.image_urls) && property.image_urls.filter(function(u){ return u && u.trim(); }).length > 0)
     ? property.image_urls.filter(function(u){ return u && u.trim(); })
     : (property.image_url ? [property.image_url] : []);
@@ -3229,7 +3233,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                       customer_name: name,
                       customer_phone: phone,
                       gha_accompanied: inspGhaApplied,
-                      sa_whatsapp: inspectionBooking.sa_whatsapp || globalSettings.payment_whatsapp || '2349130649368',
+                      sa_whatsapp: inspWaNumber,
                     }),
                   });
                   var data = await res.json();
@@ -3252,7 +3256,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                       property_title: inspectionBooking.property?.title,
                       property_location: inspectionBooking.property?.location,
                       property_price: parseFloat(inspectionBooking.property?.rent || inspectionBooking.property?.price || 0),
-                      sa_whatsapp: inspectionBooking.sa_whatsapp || globalSettings.payment_whatsapp || '2349130649368',
+                      sa_whatsapp: inspWaNumber,
                       sa_name: inspectionBooking.sa_name || '',
                       fee: data.fee || inspModalTotal,
                       fee_payment_amount: data.fee || inspModalTotal,
@@ -3269,7 +3273,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                   } else {
                     // No payment needed - open WhatsApp directly
                     var bookedProperty = inspectionBooking.property;
-                    var resolvedSa = { targetNumber: inspectionBooking.sa_whatsapp, saName: inspectionBooking.sa_name };
+                    var resolvedSa = { targetNumber: inspWaNumber, saName: inspGhaApplied ? inspectionBooking.sa_name : 'GetHome' };
                     closeInspectionModal();
                     openInspectionWhatsApp(bookedProperty, name, resolvedSa);
                   }
@@ -3290,7 +3294,7 @@ function PricingModal({ property, onClose, onBlockAgent, user, onUserChange, glo
                   return;
                 }
                 var bookedProperty = inspectionBooking.property;
-                var resolvedSa = { targetNumber: inspectionBooking.sa_whatsapp, saName: inspectionBooking.sa_name };
+                var resolvedSa = { targetNumber: inspWaNumber, saName: inspGhaApplied ? inspectionBooking.sa_name : 'GetHome' };
                 closeInspectionModal();
                 openInspectionWhatsApp(bookedProperty, name, resolvedSa);
               }} style={{ width: '100%', padding: '13px', backgroundColor: '#25D366', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: '800', fontSize: '0.90rem', cursor: 'pointer' }}>
@@ -9610,6 +9614,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
             })()}
 
             {/* ── MONTHLY HISTORY ── */}
+            {adminTab === 'sa-reports' && <AdminChallenges token={localStorage.getItem('gh_token')} />}
             {adminTab === 'sa-reports' && <AdminSaReports token={localStorage.getItem('gh_token')} />}
             {adminTab === 'leads' && <AdminLeads token={localStorage.getItem('gh_token')} />}
 
@@ -14830,6 +14835,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                 </div>
               );
             })()}
+            <SaOpenChallenges token={token} onOpen={function(){ setSaTab('ghas'); }} />
             <SaReferralLinks code={staffUser.code || staffUser.sa_code || staffUser.staff_code} />
             <VerificationEarnings />
             <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
@@ -15521,7 +15527,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                                 <button disabled style={{ width: '100%', padding: '10px', backgroundColor: '#94a3b8', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.82rem', cursor: 'not-allowed', opacity: 0.5, fontFamily: "'Inter', sans-serif", marginBottom: '4px' }}>
                                   Approve Agent — Locked
                                 </button>
-                                <p style={{ margin: '0 0 8px 0', fontSize: '0.72rem', color: '#92400e', fontFamily: "'Inter', sans-serif", textAlign: 'center' }}>This button unlocks after the assigned GHA confirms the inspection</p>
+                                <p style={{ margin: '0 0 8px 0', fontSize: '0.72rem', color: '#92400e', fontFamily: "'Inter', sans-serif", textAlign: 'center' }}>This unlocks once the assigned GHA has physically verified this agent and marked them verified</p>
                               </div>
                             )}
 

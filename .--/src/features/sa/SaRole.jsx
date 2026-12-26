@@ -240,7 +240,7 @@ function ago(iso) {
 export function GhaWatch({ token, gha, activity, challenges, reload }) {
   const a = activity || {};
   const mine = (challenges || []).filter(function (c) { return c.gha_id === gha.id; });
-  const open = mine.filter(function (c) { return c.status === 'open'; });
+  const open = mine.filter(function (c) { return c.status !== 'resolved'; });
   const [panel, setPanel] = useState('');
   const [text, setText] = useState('');
   const [subject, setSubject] = useState('');
@@ -255,6 +255,11 @@ export function GhaWatch({ token, gha, activity, challenges, reload }) {
       .then(function () { setMsg('Message sent.'); setText(''); setSubject(''); })
       .catch(function (e) { setMsg('Error: ' + e.message); })
       .then(function () { setBusy(false); });
+  }
+  function escalate(c) {
+    authedFetch(token, '/api/sa/challenges/' + c.id + '/escalate', 'POST', { note: notes[c.id] || '' })
+      .then(function () { setMsg('Sent to GetHome admin.'); reload(); })
+      .catch(function (e) { setMsg('Error: ' + e.message); });
   }
   function resolve(c) {
     authedFetch(token, '/api/sa/challenges/' + c.id + '/resolve', 'POST', { note: notes[c.id] || '' })
@@ -291,14 +296,17 @@ export function GhaWatch({ token, gha, activity, challenges, reload }) {
           {!mine.length && <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>No challenges raised by this GHA.</p>}
           {mine.map(function (c) {
             return (
-              <div key={c.id} style={{ border: '1px solid ' + (c.status === 'open' ? '#fde68a' : '#bbf7d0'), backgroundColor: c.status === 'open' ? '#fffbeb' : '#f0fdf4', borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0a2240' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.7rem', color: c.status === 'open' ? '#b45309' : '#166534' }}>· {c.status}</span></div>
+              <div key={c.id} style={{ border: '1px solid ' + (c.status === 'resolved' ? '#bbf7d0' : c.status === 'escalated' ? '#fecaca' : '#fde68a'), backgroundColor: c.status === 'resolved' ? '#f0fdf4' : c.status === 'escalated' ? '#fef2f2' : '#fffbeb', borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0a2240' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.7rem', color: c.status === 'resolved' ? '#166534' : c.status === 'escalated' ? '#b91c1c' : '#b45309' }}>· {c.status === 'escalated' ? 'with GetHome admin' : c.status}</span></div>
                 {c.details && <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: 2 }}>{c.details}</div>}
                 <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: 2 }}>{new Date(c.created_at).toLocaleString()}</div>
-                {c.status === 'open' ? (
+                {c.status !== 'resolved' ? (
                   <div style={{ marginTop: 6 }}>
-                    <input style={input} placeholder="What was done to fix it? (the GHA will see this)" value={notes[c.id] || ''} onChange={function (e) { const v = e.target.value; setNotes(function (n) { return Object.assign({}, n, { [c.id]: v }); }); }} />
-                    <button type="button" onClick={function () { resolve(c); }} style={Object.assign({}, btn, { marginTop: 6, backgroundColor: '#22c55e' })}>Mark resolved</button>
+                    <input style={input} placeholder="Note (what was done to fix it, or why admin must step in)" value={notes[c.id] || ''} onChange={function (e) { const v = e.target.value; setNotes(function (n) { return Object.assign({}, n, { [c.id]: v }); }); }} />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                      <button type="button" onClick={function () { resolve(c); }} style={Object.assign({}, btn, { backgroundColor: '#22c55e' })}>Mark resolved</button>
+                      {c.status === 'open' && <button type="button" onClick={function () { escalate(c); }} style={Object.assign({}, btn, { backgroundColor: '#b91c1c' })}>Can't handle it: send to admin</button>}
+                    </div>
                   </div>
                 ) : c.resolution_note ? <div style={{ fontSize: '0.76rem', color: '#166534', marginTop: 4 }}>Resolution: {c.resolution_note}</div> : null}
               </div>
@@ -336,11 +344,67 @@ export function GhaChallenges({ token }) {
       </div>
       {list.map(function (c) {
         return (
-          <div key={c.id} style={Object.assign({}, card, { borderColor: c.status === 'open' ? '#fde68a' : '#bbf7d0' })}>
-            <div style={{ fontWeight: 700, color: '#0a2240', fontSize: '0.88rem' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.72rem', color: c.status === 'open' ? '#b45309' : '#166534' }}>· {c.status === 'open' ? 'waiting for your SA' : 'resolved'}</span></div>
+          <div key={c.id} style={Object.assign({}, card, { borderColor: c.status === 'resolved' ? '#bbf7d0' : c.status === 'escalated' ? '#fecaca' : '#fde68a' })}>
+            <div style={{ fontWeight: 700, color: '#0a2240', fontSize: '0.88rem' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.72rem', color: c.status === 'open' ? '#b45309' : '#166534' }}>· {c.status === 'open' ? 'waiting for your SA' : c.status === 'escalated' ? 'sent to GetHome admin' : 'resolved'}</span></div>
             {c.details && <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 2 }}>{c.details}</div>}
-            {c.resolution_note && <div style={{ fontSize: '0.8rem', color: '#166534', marginTop: 4 }}>SA: {c.resolution_note}</div>}
+            {c.resolution_note && <div style={{ fontSize: '0.8rem', color: '#166534', marginTop: 4 }}>Answer: {c.resolution_note}</div>}
             <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 4 }}>{new Date(c.created_at).toLocaleString()}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// SA Overview alert: how many challenges from GHAs still need attention
+export function SaOpenChallenges({ token, onOpen }) {
+  const [n, setN] = useState(0);
+  const [esc, setEsc] = useState(0);
+  useEffect(function () {
+    let on = true;
+    function load() { authedFetch(token, '/api/sa/challenges').then(function (j) { if (!on) return; const l = j.challenges || []; setN(l.filter(function (c) { return c.status === 'open'; }).length); setEsc(l.filter(function (c) { return c.status === 'escalated'; }).length); }).catch(function () {}); }
+    load(); const t = setInterval(load, 60000);
+    return function () { on = false; clearInterval(t); };
+  }, [token]);
+  if (!n && !esc) return null;
+  return (
+    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 16, padding: '12px 18px', marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div>
+        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#92400e' }}>⚠️ {n} open challenge{n === 1 ? '' : 's'} from your GHAs</div>
+        {esc > 0 && <div style={{ fontSize: '0.74rem', color: '#78350f' }}>{esc} sent on to GetHome admin</div>}
+      </div>
+      <button type="button" onClick={onOpen} style={{ padding: '8px 14px', borderRadius: 10, border: 'none', backgroundColor: '#0a2240', color: '#fff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>Open My GHAs</button>
+    </div>
+  );
+}
+
+// Admin: challenges the SAs could not handle (and any still open)
+export function AdminChallenges({ token }) {
+  const [list, setList] = useState([]);
+  const [notes, setNotes] = useState({});
+  const [msg, setMsg] = useState('');
+  const load = useCallback(function () { authedFetch(token, '/api/admin/challenges').then(function (j) { setList(j.challenges || []); }).catch(function () {}); }, [token]);
+  useEffect(function () { load(); }, [load]);
+  const esc = list.filter(function (c) { return c.status === 'escalated'; });
+  if (!esc.length) return null;
+  function resolve(c) {
+    authedFetch(token, '/api/admin/challenges/' + c.id + '/resolve', 'POST', { note: notes[c.id] || '' })
+      .then(function () { setMsg('Resolved. The GHA and SA were told.'); load(); })
+      .catch(function (e) { setMsg('Error: ' + e.message); });
+  }
+  return (
+    <div style={Object.assign({}, card, { borderColor: '#fecaca', backgroundColor: '#fef2f2' })}>
+      <h3 style={{ margin: '0 0 8px', color: '#b91c1c', fontSize: '0.95rem', fontWeight: 800 }}>Escalated challenges ({esc.length})</h3>
+      {msg && <p style={{ margin: '0 0 8px', fontSize: '0.8rem', fontWeight: 600, color: msg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{msg}</p>}
+      {esc.map(function (c) {
+        return (
+          <div key={c.id} style={{ backgroundColor: '#fff', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+            <div style={{ fontWeight: 700, color: '#0a2240', fontSize: '0.86rem' }}>{c.title}</div>
+            <div style={{ fontSize: '0.74rem', color: '#64748b' }}>From {c.gha_name || c.gha_code} ({c.gha_code}) · SA {c.sa_name || c.sa_code} ({c.sa_code})</div>
+            {c.details && <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 3 }}>{c.details}</div>}
+            {c.escalation_note && <div style={{ fontSize: '0.78rem', color: '#92400e', marginTop: 3 }}>SA note: {c.escalation_note}</div>}
+            <input style={Object.assign({}, input, { marginTop: 6 })} placeholder="What was done (the GHA and SA will see this)" value={notes[c.id] || ''} onChange={function (e) { const v = e.target.value; setNotes(function (n) { return Object.assign({}, n, { [c.id]: v }); }); }} />
+            <button type="button" onClick={function () { resolve(c); }} style={Object.assign({}, btn, { marginTop: 6, backgroundColor: '#22c55e' })}>Mark resolved</button>
           </div>
         );
       })}
