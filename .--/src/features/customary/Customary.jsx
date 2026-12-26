@@ -32,17 +32,14 @@ export function customaryProblems(c) {
   if (!c.community.trim()) m.push('community name');
   if (!c.authority_name.trim()) m.push('traditional ruler / authority name');
   if (!c.chain_note.trim()) m.push('chain of ownership');
-  if (!c.seller_id) m.push("seller's ID");
-  if (!c.allocation.length) m.push('allocation / ownership document');
-  if (!c.authority) m.push('authority confirmation letter');
-  if (!c.survey) m.push('survey plan');
   return m;
 }
 
 // Upload the chosen files and build the body the backend expects.
 export async function buildCustomaryBody(c, userId) {
   const up = function (f, l) { return uploadCustomaryDoc(f, userId, l); };
-  const [seller_id_path, authority_path, survey_path] = await Promise.all([up(c.seller_id, 'seller_id'), up(c.authority, 'authority'), up(c.survey, 'survey')]);
+  const opt = function (f, l) { return f ? up(f, l) : Promise.resolve(''); };
+  const [seller_id_path, authority_path, survey_path] = await Promise.all([opt(c.seller_id, 'seller_id'), opt(c.authority, 'authority'), opt(c.survey, 'survey')]);
   const allocation_paths = await Promise.all(c.allocation.map(function (f, i) { return up(f, 'allocation' + i); }));
   return { community: c.community.trim(), authority_name: c.authority_name.trim(), chain_note: c.chain_note.trim(), coordinates: c.coordinates.trim(), seller_id_path, authority_path, survey_path, allocation_paths };
 }
@@ -69,7 +66,7 @@ export function CustomaryFields({ value, onChange }) {
         <b>What does "customary" mean?</b> {CUSTOMARY_MEANING} Choose this only if the land has no government title yet. If it has a C of O, Governor's Consent or registered deed, keep it as Standard.
       </div>
       <div style={{ fontSize: '0.78rem', color: '#92400e', margin: '4px 0 6px' }}>
-        A chief's letter alone does not make a property "verified". Your listing is reviewed by GetHome or your GHA before it goes live, and buyers will see it labelled as a Customary claim. All documents are kept private.
+        A chief's letter alone does not make a property "verified". Your listing is reviewed by GetHome or your GHA before it goes live, and buyers will see it labelled as a Customary claim. All documents are optional and kept private, but listings with more documents are easier to approve and more trusted by buyers.
       </div>
       <label style={lbl}>Community / village name *</label>
       <input style={input} value={value.community} onChange={function (e) { set('community', e.target.value); }} />
@@ -80,10 +77,10 @@ export function CustomaryFields({ value, onChange }) {
         placeholder="Who owned it originally, how the seller acquired it, any transfers, and whether the land is free of disputes." />
       <label style={lbl}>GPS coordinates (optional)</label>
       <input style={input} value={value.coordinates} onChange={function (e) { set('coordinates', e.target.value); }} placeholder="e.g. 6.4541, 3.3947" />
-      <FilePick label="Seller's ID *" hint="Photo or PDF" value={value.seller_id} onChange={function (f) { set('seller_id', f); }} />
-      <FilePick label="Allocation / ownership document(s) *" hint="Allocation letter, receipt, family or community document. You can pick several." multiple value={value.allocation} onChange={function (f) { set('allocation', f); }} />
-      <FilePick label="Authority confirmation letter *" hint="Signed letter from the chief, council or community head" value={value.authority} onChange={function (f) { set('authority', f); }} />
-      <FilePick label="Survey plan *" hint="Registered surveyor's plan" value={value.survey} onChange={function (f) { set('survey', f); }} />
+      <FilePick label="Seller's ID (optional)" hint="Photo or PDF" value={value.seller_id} onChange={function (f) { set('seller_id', f); }} />
+      <FilePick label="Allocation / ownership document(s) (optional)" hint="Allocation letter, receipt, family or community document. You can pick several." multiple value={value.allocation} onChange={function (f) { set('allocation', f); }} />
+      <FilePick label="Authority confirmation letter (optional)" hint="Signed letter from the chief, council or community head" value={value.authority} onChange={function (f) { set('authority', f); }} />
+      <FilePick label="Survey plan (optional)" hint="Registered surveyor's plan" value={value.survey} onChange={function (f) { set('survey', f); }} />
     </div>
   );
 }
