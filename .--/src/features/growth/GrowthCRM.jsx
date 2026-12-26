@@ -80,7 +80,7 @@ function Leads({ token, role }) {
       </div>
       {msg && <div style={{ color: '#b91c1c', fontSize: '0.82rem', marginBottom: 8 }}>{msg}</div>}
       {loading && <div style={{ color: '#64748b' }}>Loading...</div>}
-      {!loading && !leads.length && <div style={Object.assign({}, card, { color: '#64748b' })}>{role === 'SA' ? 'No leads yet. Customer leads assigned to you by GetHome (including AI assistant chats from the cities you cover) appear here.' : 'No leads yet. Customer leads assigned to you by GetHome (including AI assistant chats from your area) appear here.'}</div>}
+      {!loading && !leads.length && <div style={Object.assign({}, card, { color: '#64748b' })}>{role === 'SA' ? 'No leads yet. Customers who sign up through your referral link, and AI assistant chats from the cities you cover, appear here.' : 'No leads yet. Customer leads assigned to you by GetHome (including AI assistant chats from your area) appear here.'}</div>}
       {leads.map(function (l) {
         const phone = l.phone ? '+' + l.phone.replace(/^\+/, '') : null;
         return (

@@ -165,3 +165,185 @@ export function AdminSaReports({ token }) {
     </div>
   );
 }
+
+// ── Referral links an SA shares to bring in agents and service providers ──
+export function SaReferralLinks({ code }) {
+  const [copied, setCopied] = useState('');
+  if (!code) return null;
+  const items = [
+    { key: 'agent', title: '🏠 Agent referral link', note: 'Agents who register through this link are attached to you, and appear in your Agents tab for assigning to a GHA.',
+      url: 'https://trygethome.online/?ref=' + code + '&role=agent',
+      wa: 'Join GetHome as a verified property agent. List your properties, get them verified and reach serious buyers and renters. Register here: ' },
+    { key: 'provider', title: '🛠️ Service provider link', note: 'Movers, cleaners and fumigators who join through this link are recorded as yours.',
+      url: 'https://trygethome.online/?join=provider&ref=' + code,
+      wa: 'Get more jobs on GetHome Services: moving, cleaning and fumigation. Register as a service provider here: ' },
+  ];
+  function copy(k, url) {
+    try { navigator.clipboard.writeText(url); } catch (e) { /* ignore */ }
+    setCopied(k); setTimeout(function () { setCopied(''); }, 2000);
+  }
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12, marginBottom: 18 }}>
+      {items.map(function (it) {
+        return (
+          <div key={it.key} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 16, padding: '14px 18px' }}>
+            <div style={{ fontSize: '0.8rem', color: '#1e40af', fontWeight: 800, marginBottom: 2 }}>{it.title}</div>
+            <div style={{ fontSize: '0.72rem', color: '#475569', marginBottom: 8 }}>{it.note}</div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.74rem', color: '#0a2240', fontFamily: 'monospace', background: '#fff', padding: '7px 10px', borderRadius: 8, border: '1px solid #e2e8f0', flex: 1, minWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.url}</span>
+              <button type="button" onClick={function () { copy(it.key, it.url); }} style={{ padding: '7px 14px', background: copied === it.key ? '#27ae60' : '#0a2240', color: '#fff', border: 'none', borderRadius: 8, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>{copied === it.key ? '✓ Copied' : 'Copy'}</button>
+              <button type="button" onClick={function () { window.open('https://wa.me/?text=' + encodeURIComponent(it.wa + it.url), '_blank'); }} style={{ padding: '7px 14px', background: '#25D366', color: '#fff', border: 'none', borderRadius: 8, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>WhatsApp</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function authedFetch(token, path, method, body) {
+  return fetch(API + path, {
+    method: method || 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Request failed'); return j; });
+  });
+}
+
+// Loads every GHA's activity and challenges for the SA's "My GHAs" tab
+export function useGhaWatch(token, active) {
+  const [data, setData] = useState({ activity: {}, challenges: [], month: '' });
+  const load = useCallback(function () {
+    if (!token) return;
+    Promise.all([
+      authedFetch(token, '/api/sa/gha-activity').catch(function () { return { activity: {}, month: '' }; }),
+      authedFetch(token, '/api/sa/challenges').catch(function () { return { challenges: [] }; }),
+    ]).then(function (r) { setData({ activity: r[0].activity || {}, month: r[0].month || '', challenges: r[1].challenges || [] }); });
+  }, [token]);
+  useEffect(function () {
+    if (!active) return undefined;
+    load();
+    const t = setInterval(load, 60000);
+    return function () { clearInterval(t); };
+  }, [active, load]);
+  return Object.assign({ reload: load }, data);
+}
+
+function ago(iso) {
+  if (!iso) return 'Never logged in';
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return d <= 0 ? 'Active today' : d === 1 ? 'Last active yesterday' : 'Last active ' + d + ' days ago';
+}
+
+// Activity summary + message + challenges for one GHA on the SA's team
+export function GhaWatch({ token, gha, activity, challenges, reload }) {
+  const a = activity || {};
+  const mine = (challenges || []).filter(function (c) { return c.gha_id === gha.id; });
+  const open = mine.filter(function (c) { return c.status === 'open'; });
+  const [panel, setPanel] = useState('');
+  const [text, setText] = useState('');
+  const [subject, setSubject] = useState('');
+  const [notes, setNotes] = useState({});
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  function send() {
+    if (!text.trim()) { setMsg('Write a message first.'); return; }
+    setBusy(true);
+    authedFetch(token, '/api/staff/send-message', 'POST', { recipient_type: 'GHA', recipient_id: gha.id, subject: subject.trim() || 'Message from your SA', message: text.trim(), message_type: 'general' })
+      .then(function () { setMsg('Message sent.'); setText(''); setSubject(''); })
+      .catch(function (e) { setMsg('Error: ' + e.message); })
+      .then(function () { setBusy(false); });
+  }
+  function resolve(c) {
+    authedFetch(token, '/api/sa/challenges/' + c.id + '/resolve', 'POST', { note: notes[c.id] || '' })
+      .then(function () { setMsg('Challenge resolved.'); reload(); })
+      .catch(function (e) { setMsg('Error: ' + e.message); });
+  }
+  const chip = function (v, l, c) { return <span style={{ fontSize: '0.7rem', padding: '3px 9px', borderRadius: 20, fontWeight: 700, backgroundColor: c + '14', color: c, border: '1px solid ' + c + '33' }}>{v} {l}</span>; };
+  const tab = function (k, l) { return <button type="button" onClick={function () { setPanel(panel === k ? '' : k); setMsg(''); }} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + (panel === k ? '#0a2240' : '#cbd5e1'), backgroundColor: panel === k ? '#0a2240' : '#fff', color: panel === k ? '#fff' : '#0a2240', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}>{l}</button>; };
+
+  return (
+    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: '0.72rem', color: a.last_login ? '#475569' : '#b45309', fontWeight: 600 }}>{ago(a.last_login)}</span>
+        {chip(a.agents_total || 0, 'agents', '#0a2240')}
+        {chip(a.onboarded_this_month || 0, 'onboarded this month', '#27ae60')}
+        {chip(a.subscribed_this_month || 0, 'subscribed', '#8b5cf6')}
+        {chip((a.inspections_done || 0) + '/' + (a.inspections_month || 0), 'inspections', '#1e40af')}
+        {a.agents_pending > 0 && chip(a.agents_pending, 'pending', '#f59e0b')}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {tab('message', '✉️ Message')}
+        {tab('challenges', '⚠️ Challenges' + (open.length ? ' (' + open.length + ')' : ''))}
+      </div>
+      {msg && <p style={{ margin: '8px 0 0', fontSize: '0.78rem', fontWeight: 600, color: msg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{msg}</p>}
+      {panel === 'message' && (
+        <div style={{ marginTop: 8 }}>
+          <input style={input} placeholder="Subject (optional)" value={subject} onChange={function (e) { setSubject(e.target.value); }} />
+          <textarea style={Object.assign({}, input, { marginTop: 6, minHeight: 70, fontFamily: 'inherit' })} placeholder={'Message to ' + (gha.full_name || 'this GHA')} value={text} onChange={function (e) { setText(e.target.value); }} />
+          <button type="button" disabled={busy} onClick={send} style={Object.assign({}, btn, { marginTop: 6, backgroundColor: busy ? '#94a3b8' : '#22c55e' })}>{busy ? 'Sending…' : 'Send message'}</button>
+        </div>
+      )}
+      {panel === 'challenges' && (
+        <div style={{ marginTop: 8 }}>
+          {!mine.length && <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>No challenges raised by this GHA.</p>}
+          {mine.map(function (c) {
+            return (
+              <div key={c.id} style={{ border: '1px solid ' + (c.status === 'open' ? '#fde68a' : '#bbf7d0'), backgroundColor: c.status === 'open' ? '#fffbeb' : '#f0fdf4', borderRadius: 10, padding: '10px 12px', marginBottom: 8 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0a2240' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.7rem', color: c.status === 'open' ? '#b45309' : '#166534' }}>· {c.status}</span></div>
+                {c.details && <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: 2 }}>{c.details}</div>}
+                <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: 2 }}>{new Date(c.created_at).toLocaleString()}</div>
+                {c.status === 'open' ? (
+                  <div style={{ marginTop: 6 }}>
+                    <input style={input} placeholder="What was done to fix it? (the GHA will see this)" value={notes[c.id] || ''} onChange={function (e) { const v = e.target.value; setNotes(function (n) { return Object.assign({}, n, { [c.id]: v }); }); }} />
+                    <button type="button" onClick={function () { resolve(c); }} style={Object.assign({}, btn, { marginTop: 6, backgroundColor: '#22c55e' })}>Mark resolved</button>
+                  </div>
+                ) : c.resolution_note ? <div style={{ fontSize: '0.76rem', color: '#166534', marginTop: 4 }}>Resolution: {c.resolution_note}</div> : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// GHA side: raise a challenge to your SA and see the answers
+export function GhaChallenges({ token }) {
+  const [list, setList] = useState([]);
+  const [title, setTitle] = useState('');
+  const [details, setDetails] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = useCallback(function () { authedFetch(token, '/api/gha/challenges').then(function (j) { setList(j.challenges || []); }).catch(function () {}); }, [token]);
+  useEffect(function () { load(); }, [load]);
+  function submit() {
+    if (!title.trim()) { setMsg('Error: say what the challenge is.'); return; }
+    authedFetch(token, '/api/gha/challenges', 'POST', { title: title.trim(), details: details.trim() })
+      .then(function () { setMsg('Sent to your SA.'); setTitle(''); setDetails(''); load(); })
+      .catch(function (e) { setMsg('Error: ' + e.message); });
+  }
+  return (
+    <div>
+      <h2 style={{ color: '#0a2240', fontSize: '1.1rem', fontWeight: 800, margin: '0 0 6px' }}>Challenges</h2>
+      <p style={{ margin: '0 0 14px', color: '#64748b', fontSize: '0.8rem' }}>Stuck on something? Tell your SA here. They will be notified and will mark it resolved when it is fixed.</p>
+      <div style={card}>
+        <input style={input} placeholder="What is the challenge?" value={title} onChange={function (e) { setTitle(e.target.value); }} />
+        <textarea style={Object.assign({}, input, { marginTop: 6, minHeight: 70, fontFamily: 'inherit' })} placeholder="Give more detail (optional)" value={details} onChange={function (e) { setDetails(e.target.value); }} />
+        <button type="button" onClick={submit} style={Object.assign({}, btn, { marginTop: 8, backgroundColor: '#22c55e' })}>Send to my SA</button>
+        {msg && <p style={{ margin: '8px 0 0', fontSize: '0.8rem', fontWeight: 600, color: msg.startsWith('Error') ? '#b91c1c' : '#166534' }}>{msg}</p>}
+      </div>
+      {list.map(function (c) {
+        return (
+          <div key={c.id} style={Object.assign({}, card, { borderColor: c.status === 'open' ? '#fde68a' : '#bbf7d0' })}>
+            <div style={{ fontWeight: 700, color: '#0a2240', fontSize: '0.88rem' }}>{c.title} <span style={{ fontWeight: 600, fontSize: '0.72rem', color: c.status === 'open' ? '#b45309' : '#166534' }}>· {c.status === 'open' ? 'waiting for your SA' : 'resolved'}</span></div>
+            {c.details && <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 2 }}>{c.details}</div>}
+            {c.resolution_note && <div style={{ fontSize: '0.8rem', color: '#166534', marginTop: 4 }}>SA: {c.resolution_note}</div>}
+            <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 4 }}>{new Date(c.created_at).toLocaleString()}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

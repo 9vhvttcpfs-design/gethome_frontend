@@ -7,7 +7,8 @@ import { SUPPORTED_COUNTRIES } from './constants/countries';
 import { CountryProvider, useCountry } from './context/CountryContext';
 import { formatLocalPrice } from './utils/pricing';
 import GrowthCRM from './features/growth/GrowthCRM';
-import { SaRolePanel, AdminSaReports } from './features/sa/SaRole';
+import { SaRolePanel, AdminSaReports, SaReferralLinks, useGhaWatch, GhaWatch, GhaChallenges } from './features/sa/SaRole';
+import AdminLeads from './features/growth/AdminLeads';
 import OutreachCommandCentre from './features/outreach/OutreachCommandCentre';
 import GethomeAgents from './features/staff/GethomeAgents';
 import ServicesApp from './features/services/ServicesApp';
@@ -6888,7 +6889,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
     ['overview','Overview'],['agents','Agents'],['gethome-agents','GetHome Agents'],['listings','Listings'],['transactions','Transactions'],
     ['deposits','Deposits'],['inspections','Inspections'],['inspection-fees','Inspection Fees'],['verifications','Verifications'],
     ['sa-management','SA Management'],['gha-management','GHA Management'],['gha-referrals','Referrals'],['earnings','Earnings'],
-    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
+    ['services-mgmt','GetHome Services'],['staff-payments','Staff Payments'],['sa-reports','SA Reports'],['leads','Customer Leads'],['monthly-history','Monthly History'],['performance','Performance'],['outreach','Outreach'],['inbox','Inbox'],['settings','Settings'],
   ];
   function switchTab(t) {
     setAdminTab(t);
@@ -6961,7 +6962,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
                 ['People', ['agents', 'gethome-agents', 'sa-management', 'gha-management', 'gha-referrals']],
                 ['Property', ['listings', 'transactions', 'deposits', 'inspections', 'inspection-fees', 'verifications']],
                 ['Money', ['earnings', 'staff-payments', 'monthly-history']],
-                ['Operations', ['services-mgmt', 'sa-reports', 'performance', 'outreach', 'inbox']],
+                ['Operations', ['services-mgmt', 'sa-reports', 'leads', 'performance', 'outreach', 'inbox']],
                 ['System', ['settings']],
               ].map(function(group) {
                 var items = navItems.filter(function(n) { return group[1].indexOf(n[0]) !== -1; });
@@ -9610,6 +9611,7 @@ function AdminDashboard({ user, onListingUpdated, onListingDeleted }) {
 
             {/* ── MONTHLY HISTORY ── */}
             {adminTab === 'sa-reports' && <AdminSaReports token={localStorage.getItem('gh_token')} />}
+            {adminTab === 'leads' && <AdminLeads token={localStorage.getItem('gh_token')} />}
 
             {adminTab === 'monthly-history' && (function() {
               var months = Array.from(new Set([historyMonth].concat(availableMonths || []))).sort().reverse();
@@ -12229,6 +12231,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
     { id: 'inbox', label: 'Inbox' },
     { id: 'referrals', label: 'Referrals' },
     { id: 'growth', label: 'Leads & Recruits' },
+    { id: 'challenges', label: 'Challenges' },
   ];
 
   return (
@@ -12399,6 +12402,7 @@ function GHADashboard({ staffUser: initialStaffUser, onLogout }) {
 
         {/* ── OVERVIEW ── */}
         {ghaTab === 'growth' && <GrowthCRM token={token} role="GHA" />}
+        {ghaTab === 'challenges' && <GhaChallenges token={token} />}
 
         {ghaTab === 'overview' && (
           <div>
@@ -13892,6 +13896,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
   const [expandedGhaId, setExpandedGhaId]           = useState(null);
   const [inspectionStats, setInspectionStats]       = useState([]);
   const [statsMonth, setStatsMonth]                 = useState(new Date().toISOString().slice(0, 7));
+  const ghaWatch = useGhaWatch(token, saTab === 'ghas');
   // Monthly History tab state
   const [historyMonth, setHistoryMonth]             = useState(new Date().toISOString().slice(0, 7));
   const [monthlyHistory, setMonthlyHistory]         = useState(null);
@@ -14825,6 +14830,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                 </div>
               );
             })()}
+            <SaReferralLinks code={staffUser.code || staffUser.sa_code || staffUser.staff_code} />
             <VerificationEarnings />
             <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : undefined, flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
               {[
@@ -14992,6 +14998,7 @@ function SADashboard({ staffUser: initialStaffUser, onLogout }) {
                               </span>
                             )}
                           </div>
+                          <GhaWatch token={token} gha={gha} activity={ghaWatch.activity[gha.id]} challenges={ghaWatch.challenges} reload={ghaWatch.reload} />
                         </div>
                         <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '8px' : '6px', flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
                           <button onClick={function(){ setExpandedGhaId(expandedGhaId === gha.id ? null : gha.id); }}

@@ -310,7 +310,7 @@ function Register({ wanted, catalog, banks, required, taken, onDone, onCancel, c
       if (!fum.services.length) return Promise.reject(new Error('Choose at least one fumigation service you offer.'));
       if (!fum.approved_products.trim() || !fum.safety_procedures.trim() || !fum.prep_instructions.trim()) return Promise.reject(new Error('Fill in your fumigation products, safety procedures and customer preparation instructions.'));
     }
-    return api('/providers/register', 'POST', Object.assign({}, body, { documents: docList(['permit', 'certificate']), portfolio: work.map(function (x) { return { file_path: x }; }) })).then(function (r) {
+    return api('/providers/register', 'POST', Object.assign({}, body, { referral_code: (function () { try { return (window.sessionStorage.getItem('gh_ref') || window.localStorage.getItem('gh_referral_code') || '').toUpperCase(); } catch (e) { return ''; } })(), documents: docList(['permit', 'certificate']), portfolio: work.map(function (x) { return { file_path: x }; }) })).then(function (r) {
       setCreated(r);
       if (!fumOn) { setStep('done'); return null; }
       const fb = Object.assign({}, body, { category: 'fumigation', services: fum.services.map(function (c) { return { subcategory_code: c, base_price: 0, unit_price: 0, quote_only: true, active: true }; }), vehicles: [], routes: [],
