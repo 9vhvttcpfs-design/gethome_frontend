@@ -245,3 +245,23 @@ ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
 /* The footer strip takes no height until an ad (or the test box) is in it.
    It keeps its width, which AdSense needs in order to fill it. */
 .gh-footer-ad:not(:has(ins[data-ad-status="filled"], .gh-ad-placeholder)) { height: 0; overflow: hidden; visibility: hidden; }
+
+/* ── Keep every word inside the screen (all dashboards) ─────────────────
+   Long titles, emails, locations and codes used to push past the edge of
+   their card. overflow-wrap:anywhere also lets flex/grid children shrink,
+   so one long word can no longer widen a whole row. */
+html, body, #root { overflow-wrap: anywhere; }
+button, input, select, textarea { overflow-wrap: normal; }
+/* Text blocks must wrap even when a style asked for nowrap (pills and buttons keep theirs) */
+p[style*="nowrap"], h1[style*="nowrap"], h2[style*="nowrap"], h3[style*="nowrap"], h4[style*="nowrap"], td[style*="nowrap"], li[style*="nowrap"] { white-space: normal !important; }
+/* Media and tables never exceed their container */
+video, iframe, canvas, svg { max-width: 100%; }
+table { max-width: 100%; }
+td, th { overflow-wrap: anywhere; word-break: break-word; }
+/* Long single-line values (emails, links, refs) wrap instead of overflowing */
+a, code, pre { overflow-wrap: anywhere; word-break: break-word; }
+pre { white-space: pre-wrap; }
+/* On phones a wide table scrolls sideways inside its card instead of being cut off */
+@media (max-width: 720px) {
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
